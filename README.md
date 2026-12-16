@@ -31,6 +31,8 @@ dotnet build src/BandizipPlus/BandizipPlus.csproj -c Release
 dotnet publish src/BandizipPlus/BandizipPlus.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o publish
 ```
 
+编译产物统一输出到仓库根目录的 `artifacts/`（由 `Directory.Build.props` 的 `ArtifactsPath` 指定），与 `src/` 源码分开；`artifacts/` 已加入 `.gitignore`。
+
 ## 使用
 
 1. 运行 `BandizipPlus.exe` 打开设置窗口。
