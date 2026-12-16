@@ -2,8 +2,9 @@
 
 让 Bandizip 的主密码变得「无感」：弹窗时自动触发 Windows Hello（指纹 / 人脸 / PIN），验证通过后自动填入主密码并点击「确定」。
 
-- 无托盘、无热键、无主窗口；后台静默运行
-- 开机自启可在设置窗口里手动开关（`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`）
+- 无托盘、无热键；后台静默运行，设置窗口关闭后继续驻留
+- 设置窗口使用 .NET 10 WPF 内置 Fluent 主题，分为「主密码」和「设置」两页；外观支持跟随系统 / 浅色 / 深色
+- 开机自启在「设置」页通过按钮手动设置或移除（`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`）
 - 主密码由 Windows Hello 保护的 RSA 密钥加密保存（CNG `Microsoft Passport Key Storage Provider`），解密时系统强制做 Hello 手势
 - 可选「解锁后 N 分钟内免 Hello」内存缓存（超时 / 锁屏清零）
 
@@ -36,8 +37,8 @@ dotnet publish src/BandizipPlus/BandizipPlus.csproj -c Release -r win-x64 --self
 ## 使用
 
 1. 运行 `BandizipPlus.exe` 打开设置窗口。
-2. 输入 Bandizip 的主密码两次 →「校验并保存」。
-3. 可以点「测试 Hello 解锁」验证；按需设置缓存分钟数和开机自启。
+2. 在「主密码」页输入 Bandizip 的主密码两次 →「校验并保存」。
+3. 可以点「测试 Hello 解锁」验证；在「设置」页按需调整缓存分钟数、外观主题，并通过按钮设置或移除开机自启。
 4. 之后打开 Bandizip 密码管理器，弹出主密码对话框时按一下 Windows Hello 即可。
 
 绿色版，所有数据都写在 `BandizipPlus.exe` 所在目录（不写 `%LOCALAPPDATA%`，该目录需要有写权限）：

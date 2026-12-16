@@ -26,6 +26,8 @@ public partial class App : Application
         _singleInstance.ShowSettingsRequested += () => Dispatcher.BeginInvoke(ShowSettingsWindow);
 
         var settingsStore = new SettingsStore();
+        ThemeManager.Apply(settingsStore.Load().ThemeMode);
+
         var coordinator = new UnlockCoordinator(settingsStore);
         _watcher = new BandizipWatcher(coordinator);
         _watcher.Start();

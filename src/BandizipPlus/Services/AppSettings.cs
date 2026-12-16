@@ -8,6 +8,9 @@ internal sealed class AppSettings
     public int CacheMinutes { get; set; }
 
     public bool AutoStart { get; set; }
+
+    /// <summary>应用外观：System（跟随系统）/ Light / Dark。</summary>
+    public string ThemeMode { get; set; } = ThemeManager.System;
 }
 
 internal sealed class SettingsStore

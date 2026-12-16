@@ -1,14 +1,25 @@
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Shapes;
 using BandizipPlus.Services;
 
 namespace BandizipPlus;
 
 public partial class MainWindow : Window
 {
+    private enum StatusKind
+    {
+        Success,
+        Caution,
+        Critical,
+    }
+
     private readonly SettingsStore _settingsStore = new();
     private readonly SecretStore _secretStore = new();
     private readonly HelloVault _vault = new();
@@ -23,10 +34,12 @@ public partial class MainWindow : Window
 
         _settings = _settingsStore.Load();
         CacheBox.Text = _settings.CacheMinutes.ToString(CultureInfo.InvariantCulture);
-        AutoStartCheck.IsChecked = AutoStartManager.IsEnabled();
+        SelectTheme(_settings.ThemeMode);
 
         _loading = false;
         RefreshStatus();
+        ShowPage(showPasswordPage: true);
+        SourceInitialized += (_, _) => ThemeManager.ApplyWindowChrome(this, _settings.ThemeMode);
         Closing += MainWindow_Closing;
     }
 
@@ -39,38 +52,111 @@ public partial class MainWindow : Window
         }
     }
 
+    private void NavPassword_Checked(object sender, RoutedEventArgs e)
+    {
+        if (PasswordPage == null || SettingsPage == null)
+        {
+            return;
+        }
+
+        ShowPage(showPasswordPage: true);
+    }
+
+    private void NavSettings_Checked(object sender, RoutedEventArgs e)
+    {
+        if (PasswordPage == null || SettingsPage == null)
+        {
+            return;
+        }
+
+        ShowPage(showPasswordPage: false);
+    }
+
+    private void ShowPage(bool showPasswordPage)
+    {
+        PasswordPage.Visibility = showPasswordPage ? Visibility.Visible : Visibility.Collapsed;
+        SettingsPage.Visibility = showPasswordPage ? Visibility.Collapsed : Visibility.Visible;
+        NavPassword.IsChecked = showPasswordPage;
+        NavSettings.IsChecked = !showPasswordPage;
+    }
+
+    private void SelectTheme(string? mode)
+    {
+        var normalized = ThemeManager.Normalize(mode);
+        foreach (var item in ThemeCombo.Items)
+        {
+            if (item is ComboBoxItem comboItem
+                && string.Equals(comboItem.Tag as string, normalized, StringComparison.Ordinal))
+            {
+                ThemeCombo.SelectedItem = comboItem;
+                return;
+            }
+        }
+
+        ThemeCombo.SelectedIndex = 0;
+    }
+
     private void RefreshStatus()
     {
-        var lines = new List<string>();
-
         if (HelloVault.IsAvailable(out var reason))
         {
-            lines.Add("Windows Hello：可用");
+            SetDot(HelloDot, StatusKind.Success);
+            HelloStatusText.Text = "Windows Hello：可用";
         }
         else
         {
-            lines.Add("Windows Hello：不可用（" + reason + "）");
+            SetDot(HelloDot, StatusKind.Critical);
+            HelloStatusText.Text = "Windows Hello：不可用（" + reason + "）";
         }
 
-        lines.Add(_secretStore.Exists ? "主密码：已保存（由 Windows Hello 保护）" : "主密码：未保存");
+        if (_secretStore.Exists)
+        {
+            SetDot(SavedDot, StatusKind.Success);
+            SavedStatusText.Text = "主密码：已保存（由 Windows Hello 保护）";
+        }
+        else
+        {
+            SetDot(SavedDot, StatusKind.Caution);
+            SavedStatusText.Text = "主密码：未保存";
+        }
 
         var raw = PassmanFormat.ReadRegistryData();
         if (string.IsNullOrEmpty(raw))
         {
-            lines.Add("Bandizip 密码管理器：未检测到数据（请先在 Bandizip 中设置主密码）");
+            SetDot(DataDot, StatusKind.Caution);
+            DataStatusText.Text = "Bandizip 密码管理器：未检测到数据（请先在 Bandizip 中设置主密码）";
         }
         else if (PassmanFormat.TryParse(raw, out _, out _, out var error))
         {
-            lines.Add("Bandizip 密码管理器：已识别（数据格式版本 1）");
+            SetDot(DataDot, StatusKind.Success);
+            DataStatusText.Text = "Bandizip 密码管理器：已识别（数据格式版本 1）";
         }
         else
         {
-            lines.Add("Bandizip 密码管理器：" + error);
+            SetDot(DataDot, StatusKind.Critical);
+            DataStatusText.Text = "Bandizip 密码管理器：" + error;
         }
 
-        lines.Add(AutoStartManager.IsEnabled() ? "开机自启：已开启" : "开机自启：未开启");
+        var autoStart = AutoStartManager.IsEnabled();
+        AutoStartButton.Content = autoStart ? "移除开机自启" : "设置开机自启";
+        AutoStartStateText.Text = autoStart ? "当前状态：已开启（登录后在后台自动运行）" : "当前状态：未开启";
 
-        StatusText.Text = string.Join(Environment.NewLine, lines);
+        DataDirText.Text = AppPaths.BaseDir;
+    }
+
+    private void SetDot(Ellipse dot, StatusKind kind)
+    {
+        var key = kind switch
+        {
+            StatusKind.Success => "SystemFillColorSuccessBrush",
+            StatusKind.Caution => "SystemFillColorCautionBrush",
+            _ => "SystemFillColorCriticalBrush",
+        };
+
+        if (TryFindResource(key) is Brush brush)
+        {
+            dot.Fill = brush;
+        }
     }
 
     private void SaveButton_Click(object sender, RoutedEventArgs e)
@@ -213,7 +299,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private void CacheBox_TextChanged(object sender, System.Windows.Controls.TextChangedEventArgs e)
+    private void CacheBox_TextChanged(object sender, TextChangedEventArgs e)
     {
         if (_loading)
         {
@@ -229,29 +315,54 @@ public partial class MainWindow : Window
         }
     }
 
-    private void AutoStartCheck_Changed(object sender, RoutedEventArgs e)
+    private void AutoStartButton_Click(object sender, RoutedEventArgs e)
     {
-        if (_loading)
-        {
-            return;
-        }
-
-        var enabled = AutoStartCheck.IsChecked == true;
+        var enable = !AutoStartManager.IsEnabled();
         try
         {
-            AutoStartManager.SetEnabled(enabled);
-            _settings.AutoStart = enabled;
+            AutoStartManager.SetEnabled(enable);
+            _settings.AutoStart = enable;
             _settingsStore.Save(_settings);
+            Logger.Log(enable ? "Auto start enabled" : "Auto start disabled");
             RefreshStatus();
         }
         catch (Exception ex)
         {
             Logger.Log("Set auto start failed: " + ex.Message);
             MessageBox.Show(this, "设置开机自启失败：" + ex.Message, "BandizipPlus", MessageBoxButton.OK, MessageBoxImage.Error);
+            RefreshStatus();
+        }
+    }
 
-            _loading = true;
-            AutoStartCheck.IsChecked = AutoStartManager.IsEnabled();
-            _loading = false;
+    private void ThemeCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loading)
+        {
+            return;
+        }
+
+        var tag = (ThemeCombo.SelectedItem as ComboBoxItem)?.Tag as string;
+        var mode = ThemeManager.Normalize(tag);
+        ThemeManager.Apply(mode);
+        ThemeManager.ApplyWindowChrome(this, mode);
+        _settings.ThemeMode = mode;
+        _settingsStore.Save(_settings);
+    }
+
+    private void OpenDataDirButton_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = "explorer.exe",
+                Arguments = $"\"{AppPaths.BaseDir}\"",
+                UseShellExecute = true,
+            });
+        }
+        catch (Exception ex)
+        {
+            Logger.Log("Open data folder failed: " + ex.Message);
         }
     }
 
