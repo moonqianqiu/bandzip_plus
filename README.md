@@ -1,0 +1,58 @@
+# BandizipPlus
+
+让 Bandizip 的主密码变得「无感」：弹窗时自动触发 Windows Hello（指纹 / 人脸 / PIN），验证通过后自动填入主密码并点击「确定」。
+
+- 无托盘、无热键、无主窗口；后台静默运行
+- 开机自启可在设置窗口里手动开关（`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`）
+- 主密码由 Windows Hello 保护的 RSA 密钥加密保存（CNG `Microsoft Passport Key Storage Provider`），解密时系统强制做 Hello 手势
+- 可选「解锁后 N 分钟内免 Hello」内存缓存（超时 / 锁屏清零）
+
+## 工作原理
+
+1. 通过 `SetWinEventHook` 监听窗口创建 / 显示事件，识别属于 `Bandizip.exe` 的主密码对话框（`#32770` + 控件 ID `0x5ba`）。
+2. 命中后调用 `NCryptDecrypt`，系统自动弹出 Windows Hello；把 Hello 提示挂到 Bandizip 对话框上。
+3. 成功后 `WM_SETTEXT` 填入主密码给控件 `0x5ba`，再 `BM_CLICK` 点击「确定」。
+4. 取消或失败时什么都不做，不会重复骚扰；对话框留在原地可手动输入。
+
+首次配置时用逆向出的 CRC32 公式校验主密码是否与 Bandizip 注册表数据一致，详见 [docs/reverse-engineering.md](docs/reverse-engineering.md)。
+
+## 环境要求
+
+- Windows 10 / 11，已设置 Windows Hello（PIN / 指纹 / 人脸）
+- Bandizip 已设置主密码并保存过密码（分析基于 Build 94496）
+- 运行时：.NET 10 Desktop Runtime（开发需要 .NET 10 SDK）
+
+## 构建
+
+```powershell
+dotnet build src/BandizipPlus/BandizipPlus.csproj -c Release
+
+# 框架依赖的单文件发布（体积小，需要本机装有 .NET 10 Desktop Runtime）
+dotnet publish src/BandizipPlus/BandizipPlus.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o publish
+```
+
+## 使用
+
+1. 运行 `BandizipPlus.exe` 打开设置窗口。
+2. 输入 Bandizip 的主密码两次 →「校验并保存」。
+3. 可以点「测试 Hello 解锁」验证；按需设置缓存分钟数和开机自启。
+4. 之后打开 Bandizip 密码管理器，弹出主密码对话框时按一下 Windows Hello 即可。
+
+程序数据（`%LOCALAPPDATA%\BandizipPlus`）：
+
+- `secret.bin`：Hello 密钥加密后的主密码
+- `settings.json`：设置
+- `log.txt`：运行日志
+
+关闭设置窗口不会退出程序；要退出请在设置窗口点「退出程序」。
+
+## 已知限制
+
+- 依赖 Bandizip Build 94496 的对话框结构与密码管理器格式；Bandizip 升级后若失效会安全跳过，需要重新适配。
+- 在 Bandizip 中修改主密码后，需要在设置里重新录入。
+- Bandizip 解锁后本身会在进程内存中保留主密码，本工具不改变这一点。
+- 同一用户会话内的恶意程序理论上可绕过「Hello 是 UI 门」的部分，本工具的目标是防误用与离线窃取，不防本机同用户木马。
+
+## 许可证
+
+[MPL-2.0](LICENSE)
