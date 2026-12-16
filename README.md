@@ -40,7 +40,7 @@ dotnet publish src/BandizipPlus/BandizipPlus.csproj -c Release -r win-x64 --self
 3. 可以点「测试 Hello 解锁」验证；按需设置缓存分钟数和开机自启。
 4. 之后打开 Bandizip 密码管理器，弹出主密码对话框时按一下 Windows Hello 即可。
 
-程序数据（`%LOCALAPPDATA%\BandizipPlus`）：
+绿色版，所有数据都写在 `BandizipPlus.exe` 所在目录（不写 `%LOCALAPPDATA%`，该目录需要有写权限）：
 
 - `secret.bin`：Hello 密钥加密后的主密码
 - `settings.json`：设置
