@@ -106,10 +106,16 @@
                                  Checked="NavSettings_Checked" />
                 </StackPanel>
 
-                <TextBlock Grid.Row="2"
-                           Text="关闭窗口后仍在后台运行"
-                           Style="{StaticResource HintTextStyle}"
-                           Margin="8,12,8,4" />
+                <StackPanel Grid.Row="2">
+                    <TextBlock Text="关闭窗口后仍在后台运行"
+                               Style="{StaticResource HintTextStyle}"
+                               Margin="8,0,8,10" />
+                    <Button Content="退出程序"
+                            HorizontalAlignment="Stretch"
+                            Padding="12,7"
+                            Foreground="{DynamicResource SystemFillColorCriticalBrush}"
+                            Click="ExitButton_Click" />
+                </StackPanel>
             </Grid>
         </Border>
 
@@ -301,12 +307,7 @@
                     </StackPanel>
                 </Border>
 
-                <Button Content="退出程序"
-                        HorizontalAlignment="Left"
-                        Margin="0,18,0,0"
-                        Padding="16,7"
-                        Click="ExitButton_Click" />
-            </StackPanel>
+                </StackPanel>
         </ScrollViewer>
     </Grid>
 </Window>
