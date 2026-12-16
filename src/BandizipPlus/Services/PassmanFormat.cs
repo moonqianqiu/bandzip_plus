@@ -15,7 +15,9 @@ internal enum PassmanCheckStatus
 /// <summary>
 /// Bandizip 密码管理器注册表数据格式（Bandizip Build 94496 逆向结果）：
 ///   "1" + 8 位十六进制 CRC32 + 十六进制密文
-/// 其中 CRC32 与密文密钥都基于 UTF-8("the truth is over there" + 主密码)。
+/// 其中 CRC32 与密文密钥都基于 keyMaterial：
+///   主密码非空时 = UTF8(主密码)；
+///   主密码为空时退化为固定短语 UTF8("the truth is over there")。
 /// 详见 docs/reverse-engineering.md。
 /// </summary>
 internal static class PassmanFormat
@@ -49,16 +51,20 @@ internal static class PassmanFormat
         var actual = ComputeKeyChecksum(masterPassword);
         if (actual != storedCrc)
         {
+            Logger.Log(
+                $"Master password mismatch: stored=0x{storedCrc:x8}, computed=0x{actual:x8}, " +
+                $"chars={masterPassword.Length}, utf8Bytes={Encoding.UTF8.GetByteCount(masterPassword)}");
             return PassmanCheckStatus.WrongPassword;
         }
 
+        Logger.Log($"Master password verified: checksum=0x{actual:x8}, chars={masterPassword.Length}");
         return PassmanCheckStatus.Ok;
     }
 
     public static uint ComputeKeyChecksum(string masterPassword)
     {
-        var bytes = Encoding.UTF8.GetBytes(FixedPhrase + masterPassword);
-        return Crc32.Compute(bytes);
+        var keyMaterial = string.IsNullOrEmpty(masterPassword) ? FixedPhrase : masterPassword;
+        return Crc32.Compute(Encoding.UTF8.GetBytes(keyMaterial));
     }
 
     public static bool TryParse(string raw, out uint storedCrc, out byte[] cipherBytes, out string error)
