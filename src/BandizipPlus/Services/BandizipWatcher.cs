@@ -20,7 +20,9 @@ internal sealed class BandizipWatcher : IDisposable
         _callback = OnWinEvent;
     }
 
-    public void Start()
+    public bool IsRunning => _hook != IntPtr.Zero;
+
+    public bool Start()
     {
         _hook = NativeMethods.SetWinEventHook(
             NativeMethods.EventObjectCreate,
@@ -31,8 +33,15 @@ internal sealed class BandizipWatcher : IDisposable
             0,
             NativeMethods.WineEventOutOfContext | NativeMethods.WineEventSkipOwnProcess);
 
+        if (_hook == IntPtr.Zero)
+        {
+            Logger.Warn("Watcher failed to install WinEvent hook");
+            return false;
+        }
+
         Logger.Info("Watcher started");
         Logger.Debug($"Watcher hook=0x{_hook:X}");
+        return true;
     }
 
     private void OnWinEvent(
@@ -49,8 +58,14 @@ internal sealed class BandizipWatcher : IDisposable
             return;
         }
 
-        // 先做极轻量的类名过滤，避免给每个窗口都排任务
-        if (!BandizipDialog.IsDialogClass(hwnd))
+        // 只关心创建/显示，忽略销毁等其它事件
+        if (eventType != NativeMethods.EventObjectCreate && eventType != NativeMethods.EventObjectShow)
+        {
+            return;
+        }
+
+        // 先做极轻量的类名和进程过滤，避免给其它程序的对话框排任务
+        if (!BandizipDialog.IsDialogClass(hwnd) || !BandizipDialog.IsBandizipProcess(hwnd))
         {
             return;
         }

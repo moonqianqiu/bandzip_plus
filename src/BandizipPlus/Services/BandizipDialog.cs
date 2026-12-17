@@ -80,9 +80,8 @@ internal static class BandizipDialog
             return false;
         }
 
-        // BM_CLICK 走消息队列，等一下再点，给 Bandizip 处理控件文本变更的机会
-        NativeMethods.PostMessage(hOk, NativeMethods.BmClick, IntPtr.Zero, IntPtr.Zero);
-        return true;
+        // BM_CLICK 走消息队列，给 Bandizip 处理控件文本变更的机会
+        return NativeMethods.PostMessage(hOk, NativeMethods.BmClick, IntPtr.Zero, IntPtr.Zero);
     }
 
     private static IntPtr FindEdit(IntPtr hDlg)

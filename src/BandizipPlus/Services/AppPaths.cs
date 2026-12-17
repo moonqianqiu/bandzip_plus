@@ -6,12 +6,28 @@ namespace BandizipPlus.Services;
 /// </summary>
 internal static class AppPaths
 {
-    public static string BaseDir { get; } = ResolveBaseDir();
+    public static string BaseDir { get; } = ResolveBaseDir(Environment.ProcessPath, AppContext.BaseDirectory);
 
-    private static string ResolveBaseDir()
+    /// <summary>
+    /// 正常运行时取 exe 所在目录；若通过 `dotnet BandizipPlus.dll` 启动（ProcessPath 是 dotnet 主机），
+    /// 退回程序集所在目录，避免把数据写到 dotnet 安装目录。
+    /// </summary>
+    internal static string ResolveBaseDir(string? processPath, string appBaseDir)
     {
-        var exeDir = Path.GetDirectoryName(Environment.ProcessPath);
-        return string.IsNullOrEmpty(exeDir) ? AppContext.BaseDirectory : exeDir;
+        if (!string.IsNullOrEmpty(processPath))
+        {
+            var processName = Path.GetFileNameWithoutExtension(processPath);
+            if (!string.Equals(processName, "dotnet", StringComparison.OrdinalIgnoreCase))
+            {
+                var exeDir = Path.GetDirectoryName(processPath);
+                if (!string.IsNullOrEmpty(exeDir))
+                {
+                    return exeDir;
+                }
+            }
+        }
+
+        return appBaseDir;
     }
 
     public static string SecretFile => Path.Combine(BaseDir, "secret.bin");

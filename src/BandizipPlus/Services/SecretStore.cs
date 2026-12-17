@@ -13,11 +13,34 @@ internal sealed class SecretStore
     public void Save(byte[] cipherBytes)
     {
         Directory.CreateDirectory(AppPaths.BaseDir);
-        using var fs = new FileStream(AppPaths.SecretFile, FileMode.Create, FileAccess.Write, FileShare.None);
-        using var writer = new BinaryWriter(fs);
-        writer.Write(Magic);
-        writer.Write(cipherBytes.Length);
-        writer.Write(cipherBytes);
+        var tempPath = AppPaths.SecretFile + ".tmp";
+        try
+        {
+            using (var fs = new FileStream(tempPath, FileMode.Create, FileAccess.Write, FileShare.None))
+            using (var writer = new BinaryWriter(fs))
+            {
+                writer.Write(Magic);
+                writer.Write(cipherBytes.Length);
+                writer.Write(cipherBytes);
+                writer.Flush();
+                fs.Flush(flushToDisk: true);
+            }
+
+            File.Move(tempPath, AppPaths.SecretFile, overwrite: true);
+        }
+        catch
+        {
+            try
+            {
+                File.Delete(tempPath);
+            }
+            catch
+            {
+                // 清理临时文件失败不覆盖原始异常
+            }
+
+            throw;
+        }
     }
 
     public byte[]? Load()

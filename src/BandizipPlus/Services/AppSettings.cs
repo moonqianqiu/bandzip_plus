@@ -7,8 +7,6 @@ internal sealed class AppSettings
     /// <summary>解锁后多少分钟内免 Hello；0 表示每次都验证。</summary>
     public int CacheMinutes { get; set; }
 
-    public bool AutoStart { get; set; }
-
     /// <summary>应用外观：System（跟随系统）/ Light / Dark。</summary>
     public string ThemeMode { get; set; } = ThemeManager.System;
 
@@ -43,6 +41,7 @@ internal sealed class SettingsStore
                             ? 0
                             : Math.Clamp(settings.LogMaxKB, 64, 10240);
                     settings.LogLevel = Logger.ParseLevel(settings.LogLevel).ToString();
+                    settings.ThemeMode = ThemeManager.Normalize(settings.ThemeMode);
                     return settings;
                 }
             }
@@ -59,6 +58,24 @@ internal sealed class SettingsStore
     {
         Directory.CreateDirectory(AppPaths.BaseDir);
         var json = JsonSerializer.Serialize(settings, JsonOptions);
-        File.WriteAllText(AppPaths.SettingsFile, json);
+        var tempPath = AppPaths.SettingsFile + ".tmp";
+        try
+        {
+            File.WriteAllText(tempPath, json);
+            File.Move(tempPath, AppPaths.SettingsFile, overwrite: true);
+        }
+        catch
+        {
+            try
+            {
+                File.Delete(tempPath);
+            }
+            catch
+            {
+                // 清理临时文件失败不覆盖原始异常
+            }
+
+            throw;
+        }
     }
 }

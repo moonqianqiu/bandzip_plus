@@ -4,17 +4,18 @@ using Microsoft.Win32;
 namespace BandizipPlus.Services;
 
 /// <summary>把「检测到对话框」→「Hello 解密（或缓存命中）」→「填写并确认」串起来。</summary>
-internal sealed class UnlockCoordinator
+internal sealed class UnlockCoordinator : IDisposable
 {
     private readonly HelloVault _vault = new();
     private readonly SecretStore _store = new();
-    private readonly MasterPasswordCache _cache = new();
+    private readonly MasterPasswordCache _cache;
     private readonly SettingsStore _settingsStore;
     private readonly SemaphoreSlim _gate = new(1, 1);
 
-    public UnlockCoordinator(SettingsStore settingsStore)
+    public UnlockCoordinator(SettingsStore settingsStore, MasterPasswordCache cache)
     {
         _settingsStore = settingsStore;
+        _cache = cache;
         SystemEvents.SessionSwitch += OnSessionSwitch;
     }
 
@@ -45,10 +46,23 @@ internal sealed class UnlockCoordinator
             }
 
             var settings = _settingsStore.Load();
+            if (settings.CacheMinutes <= 0)
+            {
+                _cache.Clear();
+            }
+
             string? password = null;
 
-            if (settings.CacheMinutes > 0 && _cache.TryGet(out var cached))
+            if (settings.CacheMinutes > 0 && _cache.TryGet(out var cached) && cached != null)
             {
+                var cacheStatus = PassmanFormat.ValidateMasterPassword(cached, out _);
+                if (cacheStatus is PassmanCheckStatus.WrongPassword or PassmanCheckStatus.UnsupportedVersion)
+                {
+                    _cache.Clear();
+                    Logger.Warn($"Cached master password is no longer valid ({cacheStatus}); cache cleared");
+                    return;
+                }
+
                 password = cached;
                 Logger.Debug("Using cached master password");
             }
@@ -75,6 +89,15 @@ internal sealed class UnlockCoordinator
                 catch (Exception ex)
                 {
                     Logger.Error("Windows Hello decrypt failed: " + ex.Message);
+                    return;
+                }
+
+                // 等待 Hello 期间用户可能已在设置里更换或删除主密码，旧密文解出的密码不能再填入
+                var currentCipher = _store.Load();
+                if (currentCipher == null || !currentCipher.AsSpan().SequenceEqual(cipher))
+                {
+                    Array.Clear(plain, 0, plain.Length);
+                    Logger.Warn("Saved master password changed during unlock, skipped");
                     return;
                 }
 
@@ -115,6 +138,12 @@ internal sealed class UnlockCoordinator
         {
             _gate.Release();
         }
+    }
+
+    public void Dispose()
+    {
+        SystemEvents.SessionSwitch -= OnSessionSwitch;
+        _gate.Dispose();
     }
 
     private static bool NativeMethods_IsWindow(IntPtr hwnd) => Native.NativeMethods.IsWindow(hwnd);

@@ -6,9 +6,12 @@ namespace BandizipPlus;
 public partial class App : Application
 {
     private SingleInstance? _singleInstance;
+    private UnlockCoordinator? _coordinator;
+    private MasterPasswordCache? _cache;
     private BandizipWatcher? _watcher;
     private MainWindow? _window;
     private bool _background;
+    private bool _watcherRunning;
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -31,9 +34,10 @@ public partial class App : Application
         Logger.SetMaxSizeKB(settings.LogMaxKB);
         Logger.SetMinLevel(Logger.ParseLevel(settings.LogLevel));
 
-        var coordinator = new UnlockCoordinator(settingsStore);
-        _watcher = new BandizipWatcher(coordinator);
-        _watcher.Start();
+        _cache = new MasterPasswordCache();
+        _coordinator = new UnlockCoordinator(settingsStore, _cache);
+        _watcher = new BandizipWatcher(_coordinator);
+        _watcherRunning = _watcher.Start();
 
         Logger.Info($"BandizipPlus starting (background={_background})");
         if (HelloVault.IsAvailable(out var helloReason))
@@ -66,7 +70,7 @@ public partial class App : Application
     {
         if (_window == null)
         {
-            _window = new MainWindow();
+            _window = new MainWindow(_cache!, _watcherRunning);
         }
 
         if (!_window.IsVisible)
@@ -96,6 +100,7 @@ public partial class App : Application
     protected override void OnExit(ExitEventArgs e)
     {
         _watcher?.Dispose();
+        _coordinator?.Dispose();
         _singleInstance?.Dispose();
         base.OnExit(e);
     }

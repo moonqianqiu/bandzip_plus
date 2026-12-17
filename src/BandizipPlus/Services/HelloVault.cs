@@ -251,10 +251,15 @@ internal sealed class HelloVault
             var status = NCryptOpenStorageProvider(out provider, ProviderName, 0);
             if (status < 0)
             {
+                Logger.Warn($"DeleteKey: open provider failed (0x{status:X8})");
                 return;
             }
 
-            DeleteKeyInternal(provider);
+            var deleteStatus = DeleteKeyInternal(provider);
+            if (deleteStatus < 0 && deleteStatus != NteNoKey)
+            {
+                Logger.Warn($"DeleteKey: delete key failed (0x{deleteStatus:X8})");
+            }
         }
         finally
         {
@@ -265,12 +270,12 @@ internal sealed class HelloVault
         }
     }
 
-    private static void DeleteKeyInternal(IntPtr provider)
+    private static int DeleteKeyInternal(IntPtr provider)
     {
         var status = NCryptOpenKey(provider, out var key, KeyName, 0, 0);
         if (status < 0)
         {
-            return;
+            return status;
         }
 
         // NCryptDeleteKey 成功后会自行释放句柄，失败时再手动释放
@@ -279,6 +284,8 @@ internal sealed class HelloVault
         {
             NCryptFreeObject(key);
         }
+
+        return status;
     }
 
     private static IntPtr CreateKey(IntPtr provider)

@@ -409,7 +409,8 @@
                                  Width="90"
                                  HorizontalAlignment="Left"
                                  Padding="8,5"
-                                 TextChanged="CacheBox_TextChanged" />
+                                 TextChanged="CacheBox_TextChanged"
+                                 LostFocus="CacheBox_LostFocus" />
 
                         <Border Height="1"
                                 Background="{DynamicResource DividerStrokeColorDefaultBrush}"
@@ -446,7 +447,8 @@
                                  Width="90"
                                  HorizontalAlignment="Left"
                                  Padding="8,5"
-                                 TextChanged="LogLimitBox_TextChanged" />
+                                 TextChanged="LogLimitBox_TextChanged"
+                                 LostFocus="LogLimitBox_LostFocus" />
 
                         <Border Height="1"
                                 Background="{DynamicResource DividerStrokeColorDefaultBrush}"

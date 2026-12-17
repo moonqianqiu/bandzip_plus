@@ -23,13 +23,17 @@ public partial class MainWindow : Window
     private readonly SettingsStore _settingsStore = new();
     private readonly SecretStore _secretStore = new();
     private readonly HelloVault _vault = new();
+    private readonly MasterPasswordCache _cache;
     private readonly AppSettings _settings;
+    private readonly bool _watcherRunning;
     private bool _loading = true;
 
     public bool AllowClose { get; set; }
 
-    public MainWindow()
+    internal MainWindow(MasterPasswordCache cache, bool watcherRunning)
     {
+        _cache = cache;
+        _watcherRunning = watcherRunning;
         InitializeComponent();
 
         _settings = _settingsStore.Load();
@@ -130,15 +134,30 @@ public partial class MainWindow : Window
             HelloStatusText.Text = "不可用（" + shortReason + "）";
         }
 
-        SetDot(SideMonitorDot, StatusKind.Success);
-        SideMonitorText.Text = "后台监听中";
+        if (_watcherRunning)
+        {
+            SetDot(SideMonitorDot, StatusKind.Success);
+            SideMonitorText.Text = "后台监听中";
+        }
+        else
+        {
+            SetDot(SideMonitorDot, StatusKind.Critical);
+            SideMonitorText.Text = "后台监听未启动";
+        }
 
-        if (_secretStore.Exists)
+        if (_secretStore.Load() != null)
         {
             SetDot(SavedDot, StatusKind.Success);
             SavedStatusText.Text = "已保存，受 Windows Hello 保护";
             SetDot(SideSavedDot, StatusKind.Success);
             SideSavedText.Text = "主密码已保存";
+        }
+        else if (_secretStore.Exists)
+        {
+            SetDot(SavedDot, StatusKind.Critical);
+            SavedStatusText.Text = "已保存的文件损坏，请重新录入";
+            SetDot(SideSavedDot, StatusKind.Critical);
+            SideSavedText.Text = "主密码文件异常";
         }
         else
         {
@@ -245,6 +264,7 @@ public partial class MainWindow : Window
             }
 
             _secretStore.Save(cipher);
+            _cache.Clear();
             Logger.Info("Master password saved");
             PasswordBox1.Clear();
             PasswordBox2.Clear();
@@ -263,9 +283,15 @@ public partial class MainWindow : Window
         var cipher = _secretStore.Load();
         if (cipher == null)
         {
-            MessageBox.Show(this, "还没有保存主密码。", "BandizipPlus", MessageBoxButton.OK, MessageBoxImage.Information);
+            var message = _secretStore.Exists
+                ? "保存的主密码文件已损坏，请重新录入。"
+                : "还没有保存主密码。";
+            MessageBox.Show(this, message, "BandizipPlus", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
+
+        var button = sender as Button;
+        button?.IsEnabled = false;
 
         try
         {
@@ -274,19 +300,39 @@ public partial class MainWindow : Window
             var password = Encoding.UTF8.GetString(plain);
             Array.Clear(plain, 0, plain.Length);
 
-            var status = PassmanFormat.ValidateMasterPassword(password, out _);
-            if (status == PassmanCheckStatus.WrongPassword)
+            var status = PassmanFormat.ValidateMasterPassword(password, out var error);
+            switch (status)
             {
-                MessageBox.Show(
-                    this,
-                    "Windows Hello 验证成功，但保存的主密码已与 Bandizip 当前主密码不匹配，请重新录入。",
-                    "BandizipPlus",
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Warning);
-            }
-            else
-            {
-                MessageBox.Show(this, "Windows Hello 验证成功，保存的主密码有效。", "BandizipPlus", MessageBoxButton.OK, MessageBoxImage.Information);
+                case PassmanCheckStatus.Ok:
+                    MessageBox.Show(this, "Windows Hello 验证成功，保存的主密码有效。", "BandizipPlus", MessageBoxButton.OK, MessageBoxImage.Information);
+                    break;
+
+                case PassmanCheckStatus.WrongPassword:
+                    MessageBox.Show(
+                        this,
+                        "Windows Hello 验证成功，但保存的主密码已与 Bandizip 当前主密码不匹配，请重新录入。",
+                        "BandizipPlus",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Warning);
+                    break;
+
+                case PassmanCheckStatus.NoData:
+                    MessageBox.Show(
+                        this,
+                        "Windows Hello 验证成功，但未找到 Bandizip 密码管理器数据，无法校验保存的主密码。",
+                        "BandizipPlus",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Warning);
+                    break;
+
+                case PassmanCheckStatus.UnsupportedVersion:
+                    MessageBox.Show(
+                        this,
+                        "Windows Hello 验证成功，但无法识别 Bandizip 密码管理器数据格式：" + error,
+                        "BandizipPlus",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Warning);
+                    break;
             }
         }
         catch (HelloUserCancelledException)
@@ -298,6 +344,13 @@ public partial class MainWindow : Window
             Logger.Error("Test unlock failed: " + ex.Message);
             MessageBox.Show(this, "解锁失败：" + ex.Message, "BandizipPlus", MessageBoxButton.OK, MessageBoxImage.Error);
         }
+        finally
+        {
+            if (button != null)
+            {
+                button.IsEnabled = true;
+            }
+        }
     }
 
     private void DeleteButton_Click(object sender, RoutedEventArgs e)
@@ -307,7 +360,8 @@ public partial class MainWindow : Window
             "确定删除已保存的主密码及 Windows Hello 密钥吗？",
             "BandizipPlus",
             MessageBoxButton.YesNo,
-            MessageBoxImage.Question);
+            MessageBoxImage.Question,
+            MessageBoxResult.No);
 
         if (confirm != MessageBoxResult.Yes)
         {
@@ -318,6 +372,7 @@ public partial class MainWindow : Window
         {
             _secretStore.Delete();
             _vault.DeleteKey();
+            _cache.Clear();
             Logger.Info("Saved master password deleted");
             RefreshStatus();
             MessageBox.Show(this, "已删除已保存的主密码。", "BandizipPlus", MessageBoxButton.OK, MessageBoxImage.Information);
@@ -326,6 +381,20 @@ public partial class MainWindow : Window
         {
             Logger.Error("Delete secret failed: " + ex.Message);
             MessageBox.Show(this, "删除失败：" + ex.Message, "BandizipPlus", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private bool TrySaveSettings()
+    {
+        try
+        {
+            _settingsStore.Save(_settings);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Logger.Error("Save settings failed: " + ex.Message);
+            return false;
         }
     }
 
@@ -338,11 +407,18 @@ public partial class MainWindow : Window
 
         if (int.TryParse(CacheBox.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var minutes)
             && minutes >= 0
-            && minutes <= 24 * 60)
+            && minutes <= 24 * 60
+            && minutes != _settings.CacheMinutes)
         {
             _settings.CacheMinutes = minutes;
-            _settingsStore.Save(_settings);
+            _cache.Clear();
+            TrySaveSettings();
         }
+    }
+
+    private void CacheBox_LostFocus(object sender, RoutedEventArgs e)
+    {
+        NormalizeTextBox(CacheBox, _settings.CacheMinutes);
     }
 
     private void LogLimitBox_TextChanged(object sender, TextChangedEventArgs e)
@@ -353,12 +429,33 @@ public partial class MainWindow : Window
         }
 
         if (int.TryParse(LogLimitBox.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var maxKb)
-            && (maxKb == 0 || (maxKb >= 64 && maxKb <= 10240)))
+            && (maxKb == 0 || (maxKb >= 64 && maxKb <= 10240))
+            && maxKb != _settings.LogMaxKB)
         {
             _settings.LogMaxKB = maxKb;
             Logger.SetMaxSizeKB(maxKb);
-            _settingsStore.Save(_settings);
+            TrySaveSettings();
         }
+    }
+
+    private void LogLimitBox_LostFocus(object sender, RoutedEventArgs e)
+    {
+        NormalizeTextBox(LogLimitBox, _settings.LogMaxKB);
+    }
+
+    /// <summary>输入框失焦时把非法或非规范的数字输入还原为当前实际生效的值。</summary>
+    private void NormalizeTextBox(TextBox box, int value)
+    {
+        var canonical = value.ToString(CultureInfo.InvariantCulture);
+        if (box.Text == canonical)
+        {
+            return;
+        }
+
+        var previous = _loading;
+        _loading = true;
+        box.Text = canonical;
+        _loading = previous;
     }
 
     private void LogLevelCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -372,7 +469,7 @@ public partial class MainWindow : Window
         var level = Logger.ParseLevel(tag);
         _settings.LogLevel = level.ToString();
         Logger.SetMinLevel(level);
-        _settingsStore.Save(_settings);
+        TrySaveSettings();
     }
 
     private void AutoStartButton_Click(object sender, RoutedEventArgs e)
@@ -381,8 +478,6 @@ public partial class MainWindow : Window
         try
         {
             AutoStartManager.SetEnabled(enable);
-            _settings.AutoStart = enable;
-            _settingsStore.Save(_settings);
             Logger.Info(enable ? "Auto start enabled" : "Auto start disabled");
             RefreshStatus();
         }
@@ -406,7 +501,7 @@ public partial class MainWindow : Window
         ThemeManager.Apply(mode);
         ThemeManager.ApplyWindowChrome(this, mode);
         _settings.ThemeMode = mode;
-        _settingsStore.Save(_settings);
+        TrySaveSettings();
     }
 
     private void OpenDataDirButton_Click(object sender, RoutedEventArgs e)

@@ -29,8 +29,16 @@ internal static class PassmanFormat
 
     public static string? ReadRegistryData()
     {
-        using var key = Registry.CurrentUser.OpenSubKey(RegistrySubKey);
-        return key?.GetValue(RegistryValueName) as string;
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(RegistrySubKey);
+            return key?.GetValue(RegistryValueName) as string;
+        }
+        catch (Exception ex)
+        {
+            Logger.Warn("Failed to read Bandizip passman data: " + ex.Message);
+            return null;
+        }
     }
 
     public static PassmanCheckStatus ValidateMasterPassword(string masterPassword, out string error)
@@ -81,14 +89,14 @@ internal static class PassmanFormat
             return false;
         }
 
-        if (!uint.TryParse(raw.AsSpan(1, 8), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out storedCrc))
+        if (!uint.TryParse(raw.AsSpan(1, 8), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out storedCrc))
         {
             error = "校验字段不是有效的十六进制。";
             return false;
         }
 
         var hex = raw.AsSpan(9);
-        if (hex.Length % 2 != 0)
+        if (hex.Length == 0 || hex.Length % 16 != 0)
         {
             error = "密文字段长度不合法。";
             return false;
@@ -101,6 +109,13 @@ internal static class PassmanFormat
         catch (FormatException)
         {
             error = "密文字段不是有效的十六进制。";
+            return false;
+        }
+
+        if (cipherBytes.Length == 0 || cipherBytes.Length % 8 != 0)
+        {
+            error = "密文字段长度不合法。";
+            cipherBytes = Array.Empty<byte>();
             return false;
         }
 
