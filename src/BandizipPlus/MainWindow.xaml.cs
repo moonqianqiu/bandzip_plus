@@ -5,7 +5,6 @@ using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
-using System.Windows.Media;
 using System.Windows.Shapes;
 using BandizipPlus.Services;
 
@@ -56,6 +55,13 @@ public partial class MainWindow : Window
             }
         };
         Closing += MainWindow_Closing;
+        Deactivated += (_, _) => CommitPendingSettings();
+    }
+
+    private void CommitPendingSettings()
+    {
+        CommitCacheBox();
+        CommitLogLimitBox();
     }
 
     private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
@@ -71,9 +77,12 @@ public partial class MainWindow : Window
 
     private void MainWindow_Closing(object? sender, CancelEventArgs e)
     {
+        CommitPendingSettings();
         if (!AllowClose)
         {
             e.Cancel = true;
+            PasswordBox1.Clear();
+            PasswordBox2.Clear();
             Hide();
         }
     }
@@ -220,10 +229,8 @@ public partial class MainWindow : Window
             _ => "SystemFillColorCriticalBrush",
         };
 
-        if (TryFindResource(key) is Brush brush)
-        {
-            dot.Fill = brush;
-        }
+        // 使用动态资源引用，主题切换时圆点颜色自动跟随变化
+        dot.SetResourceReference(Shape.FillProperty, key);
     }
 
     private void SaveButton_Click(object sender, RoutedEventArgs e)
