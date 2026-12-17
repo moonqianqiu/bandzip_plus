@@ -68,7 +68,7 @@ dotnet publish src/BandizipPlus/BandizipPlus.csproj -c Release -r win-x64 -p:Sel
 
 CI 会在推送到 `main` 和提交 Pull Request 时自动执行构建、格式检查、测试与单文件发布冒烟验证。
 
-发版时更新 `src/BandizipPlus/BandizipPlus.csproj` 中的 `<Version>` 并提交，然后创建并推送对应的 `v*` 标签（例如 `v0.1.0`）。Release 工作流会校验标签与项目版本一致，运行测试后自动创建 GitHub Release，并上传上述两个单文件压缩包及 `SHA256SUMS.txt`。
+发版时更新 `src/BandizipPlus/BandizipPlus.csproj` 中的 `<Version>` 并提交，然后创建并推送对应的 `v*` 标签（例如 `v0.2.0`）。Release 工作流会校验标签与项目版本一致，运行测试后自动创建 GitHub Release，并上传上述两个单文件压缩包及 `SHA256SUMS.txt`。
 
 ## 测试
 
