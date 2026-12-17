@@ -55,7 +55,7 @@ internal sealed class HelloVault
     {
         get
         {
-            var sid = WindowsIdentity.GetCurrent().User?.Value;
+            var sid = GetCurrentUserSid();
             if (string.IsNullOrEmpty(sid))
             {
                 throw new HelloVaultException("无法获取当前用户的 SID。", 0);
@@ -63,6 +63,12 @@ internal sealed class HelloVault
 
             return sid + "//BandizipPlus//MasterPassword";
         }
+    }
+
+    private static string GetCurrentUserSid()
+    {
+        using var identity = WindowsIdentity.GetCurrent();
+        return identity.User?.Value ?? string.Empty;
     }
 
     public static bool IsAvailable(out string reason)
@@ -76,7 +82,7 @@ internal sealed class HelloVault
                 return false;
             }
 
-            var sid = WindowsIdentity.GetCurrent().User?.Value ?? string.Empty;
+            var sid = GetCurrentUserSid();
             if (sid.Length == 0)
             {
                 reason = "无法获取当前用户 SID。";

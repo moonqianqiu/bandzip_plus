@@ -465,6 +465,7 @@
                             <ComboBoxItem Content="详细（调试）" Tag="Debug" />
                             <ComboBoxItem Content="普通（默认）" Tag="Info" />
                             <ComboBoxItem Content="仅警告和错误" Tag="Warn" />
+                            <ComboBoxItem Content="仅错误" Tag="Error" />
                         </ComboBox>
                     </StackPanel>
                 </Border>

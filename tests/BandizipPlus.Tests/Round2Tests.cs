@@ -90,4 +90,18 @@ internal static class Round2Tests
         cache.Set("secret", TimeSpan.FromSeconds(-1));
         Assert.False(cache.TryGet(out _));
     }
+
+    public static void Test_Settings_LoadPreservesErrorLogLevel()
+    {
+        try
+        {
+            File.WriteAllText(AppPaths.SettingsFile, "{\"LogLevel\": \"error\"}");
+            var settings = new SettingsStore().Load();
+            Assert.Equal("Error", settings.LogLevel);
+        }
+        finally
+        {
+            File.Delete(AppPaths.SettingsFile);
+        }
+    }
 }

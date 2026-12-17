@@ -476,10 +476,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        var previous = _loading;
-        _loading = true;
         box.Text = canonical;
-        _loading = previous;
     }
 
     private void LogLevelCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
