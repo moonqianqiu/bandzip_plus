@@ -51,13 +51,15 @@ internal static class PassmanFormat
         var actual = ComputeKeyChecksum(masterPassword);
         if (actual != storedCrc)
         {
-            Logger.Log(
-                $"Master password mismatch: stored=0x{storedCrc:x8}, computed=0x{actual:x8}, " +
+            Logger.Warn("Master password mismatch");
+            Logger.Debug(
+                $"Master password mismatch details: stored=0x{storedCrc:x8}, computed=0x{actual:x8}, " +
                 $"chars={masterPassword.Length}, utf8Bytes={Encoding.UTF8.GetByteCount(masterPassword)}");
             return PassmanCheckStatus.WrongPassword;
         }
 
-        Logger.Log($"Master password verified: checksum=0x{actual:x8}, chars={masterPassword.Length}");
+        Logger.Info("Master password verified");
+        Logger.Debug($"Master password verified details: checksum=0x{actual:x8}, chars={masterPassword.Length}");
         return PassmanCheckStatus.Ok;
     }
 

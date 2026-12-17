@@ -26,20 +26,35 @@ public partial class App : Application
         _singleInstance.ShowSettingsRequested += () => Dispatcher.BeginInvoke(ShowSettingsWindow);
 
         var settingsStore = new SettingsStore();
-        ThemeManager.Apply(settingsStore.Load().ThemeMode);
+        var settings = settingsStore.Load();
+        ThemeManager.Apply(settings.ThemeMode);
+        Logger.SetMaxSizeKB(settings.LogMaxKB);
+        Logger.SetMinLevel(Logger.ParseLevel(settings.LogLevel));
 
         var coordinator = new UnlockCoordinator(settingsStore);
         _watcher = new BandizipWatcher(coordinator);
         _watcher.Start();
 
-        Logger.Log($"BandizipPlus starting (background={_background})");
-        Logger.Log(HelloVault.IsAvailable(out var helloReason)
-            ? "Windows Hello available"
-            : "Windows Hello unavailable: " + helloReason);
+        Logger.Info($"BandizipPlus starting (background={_background})");
+        if (HelloVault.IsAvailable(out var helloReason))
+        {
+            Logger.Info("Windows Hello available");
+        }
+        else
+        {
+            Logger.Warn("Windows Hello unavailable: " + helloReason);
+        }
+
         var raw = PassmanFormat.ReadRegistryData();
-        Logger.Log(string.IsNullOrEmpty(raw)
-            ? "Bandizip passman data not found"
-            : $"Bandizip passman data found (length={raw.Length})");
+        if (string.IsNullOrEmpty(raw))
+        {
+            Logger.Warn("Bandizip passman data not found");
+        }
+        else
+        {
+            Logger.Info("Bandizip passman data found");
+            Logger.Debug($"Bandizip passman data length={raw.Length}");
+        }
 
         if (!_background)
         {

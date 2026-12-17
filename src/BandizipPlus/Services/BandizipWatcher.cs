@@ -31,7 +31,8 @@ internal sealed class BandizipWatcher : IDisposable
             0,
             NativeMethods.WineEventOutOfContext | NativeMethods.WineEventSkipOwnProcess);
 
-        Logger.Log($"Watcher started (hook=0x{_hook:X})");
+        Logger.Info("Watcher started");
+        Logger.Debug($"Watcher hook=0x{_hook:X}");
     }
 
     private void OnWinEvent(
@@ -81,14 +82,15 @@ internal sealed class BandizipWatcher : IDisposable
             if (BandizipDialog.IsMasterPasswordDialog(hwnd))
             {
                 _seen.Add(hwnd);
-                Logger.Log($"Master password dialog detected (hwnd=0x{hwnd:X})");
+                Logger.Info("Master password dialog detected");
+                Logger.Debug($"Master password dialog hwnd=0x{hwnd:X}");
                 try
                 {
                     await _coordinator.HandleDialogAsync(hwnd);
                 }
                 catch (Exception ex)
                 {
-                    Logger.Log("HandleDialogAsync error: " + ex);
+                    Logger.Error("HandleDialogAsync error: " + ex);
                 }
 
                 break;

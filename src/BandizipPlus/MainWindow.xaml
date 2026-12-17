@@ -270,6 +270,36 @@
 
                 <Border Style="{StaticResource CardBorderStyle}" Margin="0,14,0,0">
                     <StackPanel>
+                        <TextBlock Text="日志"
+                                   FontWeight="SemiBold"
+                                   Margin="0,0,0,12" />
+                        <TextBlock Text="日志上限（KB）" />
+                        <TextBlock Text="超过上限时删除旧的一半、保留最近一半；0 表示不自动清理（范围 64–10240）。"
+                                   Style="{StaticResource HintTextStyle}"
+                                   Margin="0,3,0,8" />
+                        <TextBox x:Name="LogLimitBox"
+                                 Width="90"
+                                 HorizontalAlignment="Left"
+                                 Padding="8,5"
+                                 TextChanged="LogLimitBox_TextChanged" />
+
+                        <TextBlock Text="日志级别"
+                                   Style="{StaticResource SecondaryTextStyle}"
+                                   Margin="0,12,0,0" />
+                        <ComboBox x:Name="LogLevelCombo"
+                                  Width="180"
+                                  HorizontalAlignment="Left"
+                                  Margin="0,6,0,0"
+                                  SelectionChanged="LogLevelCombo_SelectionChanged">
+                            <ComboBoxItem Content="详细（调试）" Tag="Debug" />
+                            <ComboBoxItem Content="普通（默认）" Tag="Info" />
+                            <ComboBoxItem Content="仅警告和错误" Tag="Warn" />
+                        </ComboBox>
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource CardBorderStyle}" Margin="0,14,0,0">
+                    <StackPanel>
                         <TextBlock Text="外观"
                                    FontWeight="SemiBold"
                                    Margin="0,0,0,12" />

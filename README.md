@@ -7,6 +7,7 @@
 - 开机自启在「设置」页通过按钮手动设置或移除（`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`）
 - 主密码由 Windows Hello 保护的 RSA 密钥加密保存（CNG `Microsoft Passport Key Storage Provider`），解密时系统强制做 Hello 手势
 - 可选「解锁后 N 分钟内免 Hello」内存缓存（超时 / 锁屏清零）
+- 日志默认上限 512 KB（超限保留最近一半），可选日志级别（详细 / 普通 / 仅警告和错误）；不记录明文主密码或密钥（CRC 校验值等细节仅在「详细」级别记录）
 
 ## 工作原理
 
@@ -38,14 +39,14 @@ dotnet publish src/BandizipPlus/BandizipPlus.csproj -c Release -r win-x64 --self
 
 1. 运行 `BandizipPlus.exe` 打开设置窗口。
 2. 在「主密码」页输入 Bandizip 的主密码两次 →「校验并保存」。
-3. 可以点「测试 Hello 解锁」验证；在「设置」页按需调整缓存分钟数、外观主题，并通过按钮设置或移除开机自启。
+3. 可以点「测试 Hello 解锁」验证；在「设置」页按需调整缓存分钟数、日志上限与级别、外观主题，并通过按钮设置或移除开机自启。
 4. 之后打开 Bandizip 密码管理器，弹出主密码对话框时按一下 Windows Hello 即可。
 
 绿色版，所有数据都写在 `BandizipPlus.exe` 所在目录（不写 `%LOCALAPPDATA%`，该目录需要有写权限）：
 
 - `secret.bin`：Hello 密钥加密后的主密码
 - `settings.json`：设置
-- `log.txt`：运行日志
+- `log.txt`：运行日志（大小上限与级别可在「设置」页调整）
 
 关闭设置窗口不会退出程序；要退出请在设置窗口点「退出程序」。
 

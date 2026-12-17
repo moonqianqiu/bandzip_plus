@@ -32,7 +32,7 @@ internal sealed class UnlockCoordinator
     {
         if (!await _gate.WaitAsync(0))
         {
-            Logger.Log("Unlock already in progress, skipped");
+            Logger.Debug("Unlock already in progress, skipped");
             return;
         }
 
@@ -40,7 +40,7 @@ internal sealed class UnlockCoordinator
         {
             if (!_store.Exists)
             {
-                Logger.Log("No saved master password, skipped");
+                Logger.Warn("No saved master password, skipped");
                 return;
             }
 
@@ -50,7 +50,7 @@ internal sealed class UnlockCoordinator
             if (settings.CacheMinutes > 0 && _cache.TryGet(out var cached))
             {
                 password = cached;
-                Logger.Log("Using cached master password");
+                Logger.Debug("Using cached master password");
             }
 
             if (password == null)
@@ -58,7 +58,7 @@ internal sealed class UnlockCoordinator
                 var cipher = _store.Load();
                 if (cipher == null)
                 {
-                    Logger.Log("secret.bin missing or corrupted");
+                    Logger.Warn("secret.bin missing or corrupted");
                     return;
                 }
 
@@ -69,23 +69,23 @@ internal sealed class UnlockCoordinator
                 }
                 catch (HelloUserCancelledException)
                 {
-                    Logger.Log("Windows Hello cancelled by user");
+                    Logger.Info("Windows Hello cancelled by user");
                     return;
                 }
                 catch (Exception ex)
                 {
-                    Logger.Log("Windows Hello decrypt failed: " + ex.Message);
+                    Logger.Error("Windows Hello decrypt failed: " + ex.Message);
                     return;
                 }
 
                 password = Encoding.UTF8.GetString(plain);
                 Array.Clear(plain, 0, plain.Length);
-                Logger.Log("Windows Hello verification succeeded");
+                Logger.Info("Windows Hello verification succeeded");
 
                 var status = PassmanFormat.ValidateMasterPassword(password, out _);
                 if (status is PassmanCheckStatus.WrongPassword or PassmanCheckStatus.UnsupportedVersion)
                 {
-                    Logger.Log($"Saved master password is no longer valid ({status}); please re-enroll in settings");
+                    Logger.Warn($"Saved master password is no longer valid ({status}); please re-enroll in settings");
                     return;
                 }
 
@@ -97,12 +97,19 @@ internal sealed class UnlockCoordinator
 
             if (!NativeMethods_IsWindow(dialogHwnd) || !BandizipDialog.IsMasterPasswordDialog(dialogHwnd))
             {
-                Logger.Log("Dialog disappeared before filling");
+                Logger.Warn("Dialog disappeared before filling");
                 return;
             }
 
             var ok = BandizipDialog.FillAndConfirm(dialogHwnd, password);
-            Logger.Log(ok ? "Master password filled and confirm clicked" : "Failed to fill master password");
+            if (ok)
+            {
+                Logger.Info("Master password filled and confirm clicked");
+            }
+            else
+            {
+                Logger.Warn("Failed to fill master password");
+            }
         }
         finally
         {

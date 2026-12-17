@@ -34,7 +34,9 @@ public partial class MainWindow : Window
 
         _settings = _settingsStore.Load();
         CacheBox.Text = _settings.CacheMinutes.ToString(CultureInfo.InvariantCulture);
+        LogLimitBox.Text = _settings.LogMaxKB.ToString(CultureInfo.InvariantCulture);
         SelectTheme(_settings.ThemeMode);
+        SelectLogLevel(_settings.LogLevel);
 
         _loading = false;
         RefreshStatus();
@@ -94,6 +96,22 @@ public partial class MainWindow : Window
         }
 
         ThemeCombo.SelectedIndex = 0;
+    }
+
+    private void SelectLogLevel(string? level)
+    {
+        var normalized = Logger.ParseLevel(level).ToString();
+        foreach (var item in LogLevelCombo.Items)
+        {
+            if (item is ComboBoxItem comboItem
+                && string.Equals(comboItem.Tag as string, normalized, StringComparison.Ordinal))
+            {
+                LogLevelCombo.SelectedItem = comboItem;
+                return;
+            }
+        }
+
+        LogLevelCombo.SelectedIndex = 1;
     }
 
     private void RefreshStatus()
@@ -217,6 +235,7 @@ public partial class MainWindow : Window
             }
 
             _secretStore.Save(cipher);
+            Logger.Info("Master password saved");
             PasswordBox1.Clear();
             PasswordBox2.Clear();
             RefreshStatus();
@@ -224,7 +243,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            Logger.Log("Save master password failed: " + ex.Message);
+            Logger.Error("Save master password failed: " + ex.Message);
             MessageBox.Show(this, "保存失败：" + ex.Message, "BandizipPlus", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
@@ -266,7 +285,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            Logger.Log("Test unlock failed: " + ex.Message);
+            Logger.Error("Test unlock failed: " + ex.Message);
             MessageBox.Show(this, "解锁失败：" + ex.Message, "BandizipPlus", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
@@ -289,12 +308,13 @@ public partial class MainWindow : Window
         {
             _secretStore.Delete();
             _vault.DeleteKey();
+            Logger.Info("Saved master password deleted");
             RefreshStatus();
             MessageBox.Show(this, "已删除已保存的主密码。", "BandizipPlus", MessageBoxButton.OK, MessageBoxImage.Information);
         }
         catch (Exception ex)
         {
-            Logger.Log("Delete secret failed: " + ex.Message);
+            Logger.Error("Delete secret failed: " + ex.Message);
             MessageBox.Show(this, "删除失败：" + ex.Message, "BandizipPlus", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
@@ -315,6 +335,36 @@ public partial class MainWindow : Window
         }
     }
 
+    private void LogLimitBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (_loading)
+        {
+            return;
+        }
+
+        if (int.TryParse(LogLimitBox.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var maxKb)
+            && (maxKb == 0 || (maxKb >= 64 && maxKb <= 10240)))
+        {
+            _settings.LogMaxKB = maxKb;
+            Logger.SetMaxSizeKB(maxKb);
+            _settingsStore.Save(_settings);
+        }
+    }
+
+    private void LogLevelCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loading)
+        {
+            return;
+        }
+
+        var tag = (LogLevelCombo.SelectedItem as ComboBoxItem)?.Tag as string;
+        var level = Logger.ParseLevel(tag);
+        _settings.LogLevel = level.ToString();
+        Logger.SetMinLevel(level);
+        _settingsStore.Save(_settings);
+    }
+
     private void AutoStartButton_Click(object sender, RoutedEventArgs e)
     {
         var enable = !AutoStartManager.IsEnabled();
@@ -323,12 +373,12 @@ public partial class MainWindow : Window
             AutoStartManager.SetEnabled(enable);
             _settings.AutoStart = enable;
             _settingsStore.Save(_settings);
-            Logger.Log(enable ? "Auto start enabled" : "Auto start disabled");
+            Logger.Info(enable ? "Auto start enabled" : "Auto start disabled");
             RefreshStatus();
         }
         catch (Exception ex)
         {
-            Logger.Log("Set auto start failed: " + ex.Message);
+            Logger.Error("Set auto start failed: " + ex.Message);
             MessageBox.Show(this, "设置开机自启失败：" + ex.Message, "BandizipPlus", MessageBoxButton.OK, MessageBoxImage.Error);
             RefreshStatus();
         }
@@ -362,7 +412,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            Logger.Log("Open data folder failed: " + ex.Message);
+            Logger.Error("Open data folder failed: " + ex.Message);
         }
     }
 
