@@ -1,0 +1,78 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Verify tag matches project version
+        shell: pwsh
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          [xml]$project = Get-Content src/BandizipPlus/BandizipPlus.csproj
+          $version = $project.Project.PropertyGroup.Version
+          $expected = "v$version"
+          if ($env:TAG -ne $expected) {
+            throw "Tag $env:TAG does not match csproj Version $version (expected $expected)"
+          }
+
+      - name: Test
+        run: |
+          dotnet build tests/BandizipPlus.Tests/BandizipPlus.Tests.csproj -c Release --nologo
+          dotnet run --project tests/BandizipPlus.Tests/BandizipPlus.Tests.csproj -c Release --no-build
+
+      - name: Publish framework-dependent single file
+        run: dotnet publish src/BandizipPlus/BandizipPlus.csproj -c Release -r win-x64 -p:SelfContained=false -p:PublishSingleFile=true -p:DebugType=none -p:DebugSymbols=false -o artifacts/release/framework-dependent
+
+      - name: Publish self-contained single file
+        run: dotnet publish src/BandizipPlus/BandizipPlus.csproj -c Release -r win-x64 -p:SelfContained=true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=none -p:DebugSymbols=false -o artifacts/release/self-contained
+
+      - name: Package release assets
+        shell: pwsh
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          $out = "artifacts/release"
+          $frameworkZip = "$out/BandizipPlus-$env:TAG-win-x64-framework-dependent.zip"
+          $selfContainedZip = "$out/BandizipPlus-$env:TAG-win-x64-self-contained.zip"
+
+          Compress-Archive -Path "$out/framework-dependent/*" -DestinationPath $frameworkZip
+          Compress-Archive -Path "$out/self-contained/*" -DestinationPath $selfContainedZip
+
+          $hashLines = Get-ChildItem "$out/*.zip" | Sort-Object Name | ForEach-Object {
+            "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant(), $_.Name
+          }
+          $hashLines | Set-Content "$out/SHA256SUMS.txt" -Encoding ascii
+          Get-Content "$out/SHA256SUMS.txt"
+
+      - name: Create GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          $out = "artifacts/release"
+          $assets = @(
+            "$out/BandizipPlus-$env:TAG-win-x64-framework-dependent.zip",
+            "$out/BandizipPlus-$env:TAG-win-x64-self-contained.zip",
+            "$out/SHA256SUMS.txt"
+          )
+          gh release create $env:TAG $assets --title "BandizipPlus $env:TAG" --generate-notes
