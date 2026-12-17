@@ -172,37 +172,30 @@ internal sealed class HelloVault
 
             if (uiWindow != IntPtr.Zero)
             {
-                try
+                // 绑定父窗口只是提升体验，失败可忽略
+                var bytes = IntPtr.Size == 8
+                    ? BitConverter.GetBytes(uiWindow.ToInt64())
+                    : BitConverter.GetBytes(uiWindow.ToInt32());
+                var propStatus = NCryptSetProperty(key, PropWindowHandle, bytes, bytes.Length, 0);
+                if (propStatus < 0)
                 {
-                    var bytes = IntPtr.Size == 8
-                        ? BitConverter.GetBytes(uiWindow.ToInt64())
-                        : BitConverter.GetBytes(uiWindow.ToInt32());
-                    NCryptSetProperty(key, PropWindowHandle, bytes, bytes.Length, 0);
-                }
-                catch
-                {
-                    // 绑定父窗口只是提升体验，失败可忽略
+                    Logger.Debug($"SetProperty(HWND Handle) failed (0x{propStatus:X8})");
                 }
             }
 
-            try
+            // 提示文本与手势要求仅用于改善体验/收紧策略，失败时记录调试日志但不中断解锁
+            var context = Encoding.Unicode.GetBytes("解锁 Bandizip 密码管理器\0");
+            var contextStatus = NCryptSetProperty(key, PropUseContext, context, context.Length, 0);
+            if (contextStatus < 0)
             {
-                var context = Encoding.Unicode.GetBytes("解锁 Bandizip 密码管理器\0");
-                NCryptSetProperty(key, PropUseContext, context, context.Length, 0);
-            }
-            catch
-            {
-                // 同上
+                Logger.Debug($"SetProperty(Use Context) failed (0x{contextStatus:X8})");
             }
 
-            try
+            var gesture = BitConverter.GetBytes(1);
+            var gestureStatus = NCryptSetProperty(key, PropPinCacheGestureRequired, gesture, gesture.Length, 0);
+            if (gestureStatus < 0)
             {
-                var gesture = BitConverter.GetBytes(1);
-                NCryptSetProperty(key, PropPinCacheGestureRequired, gesture, gesture.Length, 0);
-            }
-            catch
-            {
-                // 同上
+                Logger.Debug($"SetProperty(PinCacheIsGestureRequired) failed (0x{gestureStatus:X8})");
             }
 
             var buffer = new byte[Math.Max(ciphertext.Length * 2, 512)];

@@ -21,12 +21,18 @@ internal sealed class UnlockCoordinator : IDisposable
 
     private void OnSessionSwitch(object sender, SessionSwitchEventArgs e)
     {
-        if (e.Reason is SessionSwitchReason.SessionLock
-            or SessionSwitchReason.SessionLogoff
-            or SessionSwitchReason.ConsoleDisconnect)
+        if (ShouldClearCache(e.Reason))
         {
             _cache.Clear();
         }
+    }
+
+    internal static bool ShouldClearCache(SessionSwitchReason reason)
+    {
+        return reason is SessionSwitchReason.SessionLock
+            or SessionSwitchReason.SessionLogoff
+            or SessionSwitchReason.ConsoleDisconnect
+            or SessionSwitchReason.RemoteDisconnect;
     }
 
     public async Task HandleDialogAsync(IntPtr dialogHwnd)

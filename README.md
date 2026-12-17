@@ -35,6 +35,14 @@ dotnet publish src/BandizipPlus/BandizipPlus.csproj -c Release -r win-x64 --self
 
 编译产物统一输出到仓库根目录的 `artifacts/`（由 `Directory.Build.props` 的 `ArtifactsPath` 指定），与 `src/` 源码分开；`artifacts/` 已加入 `.gitignore`。
 
+## 测试
+
+测试工程不依赖额外 NuGet 包，直接运行控制台测试程序（失败时返回非零退出码）：
+
+```powershell
+dotnet run --project tests/BandizipPlus.Tests/BandizipPlus.Tests.csproj -c Release
+```
+
 ## 使用
 
 1. 运行 `BandizipPlus.exe` 打开设置窗口。

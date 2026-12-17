@@ -402,15 +402,15 @@
                                    Margin="0,0,0,12" />
 
                         <TextBlock Text="免 Hello 缓存（分钟）" />
-                        <TextBlock Text="缓存时间内再次弹窗直接填充；0 = 每次都验证。"
+                        <TextBlock Text="缓存时间内再次弹窗直接填充；0 = 每次都验证（范围 0–1440）。"
                                    Style="{StaticResource HintTextStyle}"
                                    Margin="0,3,0,8" />
                         <TextBox x:Name="CacheBox"
                                  Width="90"
                                  HorizontalAlignment="Left"
                                  Padding="8,5"
-                                 TextChanged="CacheBox_TextChanged"
-                                 LostFocus="CacheBox_LostFocus" />
+                                 LostFocus="CacheBox_LostFocus"
+                                 KeyDown="NumberBox_KeyDown" />
 
                         <Border Height="1"
                                 Background="{DynamicResource DividerStrokeColorDefaultBrush}"
@@ -447,8 +447,8 @@
                                  Width="90"
                                  HorizontalAlignment="Left"
                                  Padding="8,5"
-                                 TextChanged="LogLimitBox_TextChanged"
-                                 LostFocus="LogLimitBox_LostFocus" />
+                                 LostFocus="LogLimitBox_LostFocus"
+                                 KeyDown="NumberBox_KeyDown" />
 
                         <Border Height="1"
                                 Background="{DynamicResource DividerStrokeColorDefaultBrush}"

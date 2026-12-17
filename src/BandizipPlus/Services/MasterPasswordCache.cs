@@ -5,7 +5,7 @@ internal sealed class MasterPasswordCache
 {
     private readonly object _gate = new();
     private string? _password;
-    private DateTime _expiresUtc;
+    private long _expiresTick;
 
     public void Set(string password, TimeSpan ttl)
     {
@@ -18,7 +18,8 @@ internal sealed class MasterPasswordCache
         lock (_gate)
         {
             _password = password;
-            _expiresUtc = DateTime.UtcNow + ttl;
+            // 使用单调时钟，避免用户修改系统时间后延长免 Hello 缓存
+            _expiresTick = Environment.TickCount64 + (long)ttl.TotalMilliseconds;
         }
     }
 
@@ -26,13 +27,14 @@ internal sealed class MasterPasswordCache
     {
         lock (_gate)
         {
-            if (_password != null && DateTime.UtcNow < _expiresUtc)
+            if (_password != null && Environment.TickCount64 < _expiresTick)
             {
                 password = _password;
                 return true;
             }
 
             _password = null;
+            _expiresTick = 0;
             password = null;
             return false;
         }
@@ -43,7 +45,7 @@ internal sealed class MasterPasswordCache
         lock (_gate)
         {
             _password = null;
-            _expiresUtc = DateTime.MinValue;
+            _expiresTick = 0;
         }
     }
 }

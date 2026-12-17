@@ -20,6 +20,8 @@ public partial class MainWindow : Window
         Critical,
     }
 
+    private const int WmSettingChange = 0x001A;
+
     private readonly SettingsStore _settingsStore = new();
     private readonly SecretStore _secretStore = new();
     private readonly HelloVault _vault = new();
@@ -45,8 +47,26 @@ public partial class MainWindow : Window
         _loading = false;
         RefreshStatus();
         ShowPage(showPasswordPage: true);
-        SourceInitialized += (_, _) => ThemeManager.ApplyWindowChrome(this, _settings.ThemeMode);
+        SourceInitialized += (_, _) =>
+        {
+            ThemeManager.ApplyWindowChrome(this, _settings.ThemeMode);
+            if (PresentationSource.FromVisual(this) is HwndSource source)
+            {
+                source.AddHook(WndProc);
+            }
+        };
         Closing += MainWindow_Closing;
+    }
+
+    private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        // 跟随系统外观时，系统切换深/浅色后同步原生标题栏
+        if (msg == WmSettingChange && _settings.ThemeMode == ThemeManager.System)
+        {
+            ThemeManager.ApplyWindowChrome(this, _settings.ThemeMode);
+        }
+
+        return IntPtr.Zero;
     }
 
     private void MainWindow_Closing(object? sender, CancelEventArgs e)
@@ -398,52 +418,56 @@ public partial class MainWindow : Window
         }
     }
 
-    private void CacheBox_TextChanged(object sender, TextChangedEventArgs e)
+    private void CacheBox_LostFocus(object sender, RoutedEventArgs e) => CommitCacheBox();
+
+    private void LogLimitBox_LostFocus(object sender, RoutedEventArgs e) => CommitLogLimitBox();
+
+    private void NumberBox_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {
-        if (_loading)
+        if (e.Key != System.Windows.Input.Key.Enter)
         {
             return;
         }
 
-        if (int.TryParse(CacheBox.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var minutes)
-            && minutes >= 0
-            && minutes <= 24 * 60
+        if (ReferenceEquals(sender, CacheBox))
+        {
+            CommitCacheBox();
+        }
+        else if (ReferenceEquals(sender, LogLimitBox))
+        {
+            CommitLogLimitBox();
+        }
+
+        e.Handled = true;
+    }
+
+    private void CommitCacheBox()
+    {
+        if (SettingsLimits.TryParseCacheMinutes(CacheBox.Text, out var minutes)
             && minutes != _settings.CacheMinutes)
         {
             _settings.CacheMinutes = minutes;
             _cache.Clear();
             TrySaveSettings();
         }
-    }
 
-    private void CacheBox_LostFocus(object sender, RoutedEventArgs e)
-    {
         NormalizeTextBox(CacheBox, _settings.CacheMinutes);
     }
 
-    private void LogLimitBox_TextChanged(object sender, TextChangedEventArgs e)
+    private void CommitLogLimitBox()
     {
-        if (_loading)
-        {
-            return;
-        }
-
-        if (int.TryParse(LogLimitBox.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var maxKb)
-            && (maxKb == 0 || (maxKb >= 64 && maxKb <= 10240))
+        if (SettingsLimits.TryParseLogMaxKB(LogLimitBox.Text, out var maxKb)
             && maxKb != _settings.LogMaxKB)
         {
             _settings.LogMaxKB = maxKb;
             Logger.SetMaxSizeKB(maxKb);
             TrySaveSettings();
         }
-    }
 
-    private void LogLimitBox_LostFocus(object sender, RoutedEventArgs e)
-    {
         NormalizeTextBox(LogLimitBox, _settings.LogMaxKB);
     }
 
-    /// <summary>输入框失焦时把非法或非规范的数字输入还原为当前实际生效的值。</summary>
+    /// <summary>输入框提交/失焦时把非法或非规范的数字输入还原为当前实际生效的值。</summary>
     private void NormalizeTextBox(TextBox box, int value)
     {
         var canonical = value.ToString(CultureInfo.InvariantCulture);

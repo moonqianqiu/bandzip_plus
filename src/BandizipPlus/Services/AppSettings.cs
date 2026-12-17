@@ -1,6 +1,28 @@
+using System.Globalization;
 using System.Text.Json;
 
 namespace BandizipPlus.Services;
+
+internal static class SettingsLimits
+{
+    public const int MaxCacheMinutes = 24 * 60;
+    public const int MinLogMaxKB = 64;
+    public const int MaxLogMaxKB = 10240;
+    public const int DefaultLogMaxKB = 512;
+
+    public static bool TryParseCacheMinutes(string? text, out int minutes)
+    {
+        return int.TryParse(text?.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out minutes)
+               && minutes >= 0
+               && minutes <= MaxCacheMinutes;
+    }
+
+    public static bool TryParseLogMaxKB(string? text, out int maxKb)
+    {
+        return int.TryParse(text?.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out maxKb)
+               && (maxKb == 0 || (maxKb >= MinLogMaxKB && maxKb <= MaxLogMaxKB));
+    }
+}
 
 internal sealed class AppSettings
 {
@@ -34,12 +56,12 @@ internal sealed class SettingsStore
                 var settings = JsonSerializer.Deserialize<AppSettings>(json, JsonOptions);
                 if (settings != null)
                 {
-                    settings.CacheMinutes = Math.Clamp(settings.CacheMinutes, 0, 24 * 60);
+                    settings.CacheMinutes = Math.Clamp(settings.CacheMinutes, 0, SettingsLimits.MaxCacheMinutes);
                     settings.LogMaxKB = settings.LogMaxKB < 0
-                        ? 512
+                        ? SettingsLimits.DefaultLogMaxKB
                         : settings.LogMaxKB == 0
                             ? 0
-                            : Math.Clamp(settings.LogMaxKB, 64, 10240);
+                            : Math.Clamp(settings.LogMaxKB, SettingsLimits.MinLogMaxKB, SettingsLimits.MaxLogMaxKB);
                     settings.LogLevel = Logger.ParseLevel(settings.LogLevel).ToString();
                     settings.ThemeMode = ThemeManager.Normalize(settings.ThemeMode);
                     return settings;
