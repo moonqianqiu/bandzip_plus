@@ -119,45 +119,55 @@ public partial class MainWindow : Window
         if (HelloVault.IsAvailable(out var reason))
         {
             SetDot(HelloDot, StatusKind.Success);
-            HelloStatusText.Text = "Windows Hello：可用";
+            HelloStatusText.Text = "可用";
         }
         else
         {
             SetDot(HelloDot, StatusKind.Critical);
-            HelloStatusText.Text = "Windows Hello：不可用（" + reason + "）";
+            var shortReason = reason.Contains("尚未设置 Windows Hello", StringComparison.Ordinal)
+                ? "未设置 PIN / 指纹 / 人脸"
+                : reason.TrimEnd('。');
+            HelloStatusText.Text = "不可用（" + shortReason + "）";
         }
+
+        SetDot(SideMonitorDot, StatusKind.Success);
+        SideMonitorText.Text = "后台监听中";
 
         if (_secretStore.Exists)
         {
             SetDot(SavedDot, StatusKind.Success);
-            SavedStatusText.Text = "主密码：已保存（由 Windows Hello 保护）";
+            SavedStatusText.Text = "已保存，受 Windows Hello 保护";
+            SetDot(SideSavedDot, StatusKind.Success);
+            SideSavedText.Text = "主密码已保存";
         }
         else
         {
             SetDot(SavedDot, StatusKind.Caution);
-            SavedStatusText.Text = "主密码：未保存";
+            SavedStatusText.Text = "未保存";
+            SetDot(SideSavedDot, StatusKind.Caution);
+            SideSavedText.Text = "主密码未保存";
         }
 
         var raw = PassmanFormat.ReadRegistryData();
         if (string.IsNullOrEmpty(raw))
         {
             SetDot(DataDot, StatusKind.Caution);
-            DataStatusText.Text = "Bandizip 密码管理器：未检测到数据（请先在 Bandizip 中设置主密码）";
+            DataStatusText.Text = "未检测到数据，请先在 Bandizip 中设置";
         }
         else if (PassmanFormat.TryParse(raw, out _, out _, out var error))
         {
             SetDot(DataDot, StatusKind.Success);
-            DataStatusText.Text = "Bandizip 密码管理器：已识别（数据格式版本 1）";
+            DataStatusText.Text = "已识别（格式 v1）";
         }
         else
         {
             SetDot(DataDot, StatusKind.Critical);
-            DataStatusText.Text = "Bandizip 密码管理器：" + error;
+            DataStatusText.Text = error;
         }
 
         var autoStart = AutoStartManager.IsEnabled();
         AutoStartButton.Content = autoStart ? "移除开机自启" : "设置开机自启";
-        AutoStartStateText.Text = autoStart ? "当前状态：已开启（登录后在后台自动运行）" : "当前状态：未开启";
+        AutoStartStateText.Text = autoStart ? "当前：已开启" : "当前：未开启";
 
         DataDirText.Text = AppPaths.BaseDir;
     }
@@ -206,7 +216,7 @@ public partial class MainWindow : Window
             case PassmanCheckStatus.NoData:
                 MessageBox.Show(
                     this,
-                    @"没有在注册表中找到 Bandizip 密码管理器数据（HKCU\Software\Bandizip\passman）。请先在 Bandizip 中设置主密码并保存至少一条密码。",
+                    "未找到 Bandizip 密码管理器数据，请先在 Bandizip 中设置主密码并保存至少一条密码。",
                     "BandizipPlus",
                     MessageBoxButton.OK,
                     MessageBoxImage.Warning);
