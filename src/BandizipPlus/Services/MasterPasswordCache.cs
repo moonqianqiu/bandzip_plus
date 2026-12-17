@@ -33,8 +33,7 @@ internal sealed class MasterPasswordCache
                 return true;
             }
 
-            _password = null;
-            _expiresTick = 0;
+            Reset();
             password = null;
             return false;
         }
@@ -44,8 +43,13 @@ internal sealed class MasterPasswordCache
     {
         lock (_gate)
         {
-            _password = null;
-            _expiresTick = 0;
+            Reset();
         }
+    }
+
+    private void Reset()
+    {
+        _password = null;
+        _expiresTick = 0;
     }
 }

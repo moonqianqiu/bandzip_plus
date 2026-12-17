@@ -5,9 +5,9 @@ namespace BandizipPlus;
 
 public partial class App : Application
 {
+    private readonly MasterPasswordCache _cache = new();
     private SingleInstance? _singleInstance;
     private UnlockCoordinator? _coordinator;
-    private MasterPasswordCache? _cache;
     private BandizipWatcher? _watcher;
     private MainWindow? _window;
     private bool _background;
@@ -34,7 +34,6 @@ public partial class App : Application
         Logger.SetMaxSizeKB(settings.LogMaxKB);
         Logger.SetMinLevel(Logger.ParseLevel(settings.LogLevel));
 
-        _cache = new MasterPasswordCache();
         _coordinator = new UnlockCoordinator(settingsStore, _cache);
         _watcher = new BandizipWatcher(_coordinator);
         _watcherRunning = _watcher.Start();
@@ -70,7 +69,7 @@ public partial class App : Application
     {
         if (_window == null)
         {
-            _window = new MainWindow(_cache!, _watcherRunning);
+            _window = new MainWindow(_cache, _watcherRunning);
         }
 
         if (!_window.IsVisible)

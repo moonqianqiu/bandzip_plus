@@ -4,11 +4,6 @@ using System.Text;
 
 namespace BandizipPlus.Services;
 
-internal sealed class HelloUnavailableException : Exception
-{
-    public HelloUnavailableException(string message) : base(message) { }
-}
-
 internal sealed class HelloUserCancelledException : Exception
 {
     public HelloUserCancelledException() : base("用户取消了 Windows Hello 验证。") { }
@@ -116,7 +111,6 @@ internal sealed class HelloVault
             var status = NCryptOpenKey(provider, out key, KeyName, 0, OpenKeySilent);
             if (status < 0)
             {
-                key = IntPtr.Zero;
                 key = CreateKey(provider);
             }
             else if (!VerifyKeyIntegrity(key))
@@ -182,27 +176,12 @@ internal sealed class HelloVault
                 var bytes = IntPtr.Size == 8
                     ? BitConverter.GetBytes(uiWindow.ToInt64())
                     : BitConverter.GetBytes(uiWindow.ToInt32());
-                var propStatus = NCryptSetProperty(key, PropWindowHandle, bytes, bytes.Length, 0);
-                if (propStatus < 0)
-                {
-                    Logger.Debug($"SetProperty(HWND Handle) failed (0x{propStatus:X8})");
-                }
+                SetPropertyBestEffort(key, PropWindowHandle, bytes);
             }
 
             // 提示文本与手势要求仅用于改善体验/收紧策略，失败时记录调试日志但不中断解锁
-            var context = Encoding.Unicode.GetBytes("解锁 Bandizip 密码管理器\0");
-            var contextStatus = NCryptSetProperty(key, PropUseContext, context, context.Length, 0);
-            if (contextStatus < 0)
-            {
-                Logger.Debug($"SetProperty(Use Context) failed (0x{contextStatus:X8})");
-            }
-
-            var gesture = BitConverter.GetBytes(1);
-            var gestureStatus = NCryptSetProperty(key, PropPinCacheGestureRequired, gesture, gesture.Length, 0);
-            if (gestureStatus < 0)
-            {
-                Logger.Debug($"SetProperty(PinCacheIsGestureRequired) failed (0x{gestureStatus:X8})");
-            }
+            SetPropertyBestEffort(key, PropUseContext, Encoding.Unicode.GetBytes("解锁 Bandizip 密码管理器\0"));
+            SetPropertyBestEffort(key, PropPinCacheGestureRequired, BitConverter.GetBytes(1));
 
             var buffer = new byte[Math.Max(ciphertext.Length * 2, 512)];
             status = NCryptDecrypt(key, ciphertext, ciphertext.Length, IntPtr.Zero, buffer, buffer.Length, out var written, PadPkcs1Flag);
@@ -345,6 +324,15 @@ internal sealed class HelloVault
         catch
         {
             return false;
+        }
+    }
+
+    private static void SetPropertyBestEffort(IntPtr key, string property, byte[] value)
+    {
+        var status = NCryptSetProperty(key, property, value, value.Length, 0);
+        if (status < 0)
+        {
+            Logger.Debug($"SetProperty({property}) failed (0x{status:X8})");
         }
     }
 

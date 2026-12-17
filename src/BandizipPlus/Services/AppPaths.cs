@@ -2,7 +2,7 @@ namespace BandizipPlus.Services;
 
 /// <summary>
 /// 绿色版：所有数据文件（secret.bin / settings.json / log.txt）都放在 BandizipPlus.exe 所在目录，
-/// 不写 %LOCALAPPDATA%、不写注册表（开机自启除外，仅在用户手动勾选时写 HKCU Run）。
+/// 不写 %LOCALAPPDATA%、不写注册表（开机自启除外，仅在用户手动点击“设置开机自启”时写 HKCU Run）。
 /// </summary>
 internal static class AppPaths
 {
@@ -14,16 +14,13 @@ internal static class AppPaths
     /// </summary>
     internal static string ResolveBaseDir(string? processPath, string appBaseDir)
     {
-        if (!string.IsNullOrEmpty(processPath))
+        if (!string.IsNullOrEmpty(processPath)
+            && !string.Equals(Path.GetFileNameWithoutExtension(processPath), "dotnet", StringComparison.OrdinalIgnoreCase))
         {
-            var processName = Path.GetFileNameWithoutExtension(processPath);
-            if (!string.Equals(processName, "dotnet", StringComparison.OrdinalIgnoreCase))
+            var exeDir = Path.GetDirectoryName(processPath);
+            if (!string.IsNullOrEmpty(exeDir))
             {
-                var exeDir = Path.GetDirectoryName(processPath);
-                if (!string.IsNullOrEmpty(exeDir))
-                {
-                    return exeDir;
-                }
+                return exeDir;
             }
         }
 

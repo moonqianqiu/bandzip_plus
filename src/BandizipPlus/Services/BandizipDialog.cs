@@ -84,9 +84,14 @@ internal static class BandizipDialog
         return NativeMethods.PostMessage(hOk, NativeMethods.BmClick, IntPtr.Zero, IntPtr.Zero);
     }
 
-    private static IntPtr FindEdit(IntPtr hDlg)
+    private static IntPtr FindEdit(IntPtr hDlg) =>
+        FindControl(hDlg, EditControlId, child => NativeMethods.GetDlgCtrlID(child) == EditControlId);
+
+    private static IntPtr FindOkButton(IntPtr hDlg) => FindControl(hDlg, IdOk, IsOkButton);
+
+    private static IntPtr FindControl(IntPtr hDlg, int controlId, Func<IntPtr, bool> predicate)
     {
-        var h = NativeMethods.GetDlgItem(hDlg, EditControlId);
+        var h = NativeMethods.GetDlgItem(hDlg, controlId);
         if (h != IntPtr.Zero)
         {
             return h;
@@ -95,48 +100,30 @@ internal static class BandizipDialog
         var found = IntPtr.Zero;
         NativeMethods.EnumChildWindows(hDlg, (child, _) =>
         {
-            if (NativeMethods.GetDlgCtrlID(child) == EditControlId)
+            if (!predicate(child))
             {
-                found = child;
-                return false;
+                return true;
             }
 
-            return true;
+            found = child;
+            return false;
         }, IntPtr.Zero);
 
         return found;
     }
 
-    private static IntPtr FindOkButton(IntPtr hDlg)
+    private static bool IsOkButton(IntPtr child)
     {
-        var h = NativeMethods.GetDlgItem(hDlg, IdOk);
-        if (h != IntPtr.Zero)
+        var cls = new StringBuilder(32);
+        NativeMethods.GetClassName(child, cls, cls.Capacity);
+        if (!cls.ToString().Equals("Button", StringComparison.OrdinalIgnoreCase))
         {
-            return h;
+            return false;
         }
 
-        var found = IntPtr.Zero;
-        NativeMethods.EnumChildWindows(hDlg, (child, _) =>
-        {
-            var cls = new StringBuilder(32);
-            NativeMethods.GetClassName(child, cls, cls.Capacity);
-            if (!cls.ToString().Equals("Button", StringComparison.OrdinalIgnoreCase))
-            {
-                return true;
-            }
-
-            var text = new StringBuilder(64);
-            NativeMethods.GetWindowText(child, text, text.Capacity);
-            var normalized = text.ToString().Replace("&", string.Empty).Trim();
-            if (normalized == "确定" || normalized.Equals("OK", StringComparison.OrdinalIgnoreCase))
-            {
-                found = child;
-                return false;
-            }
-
-            return true;
-        }, IntPtr.Zero);
-
-        return found;
+        var text = new StringBuilder(64);
+        NativeMethods.GetWindowText(child, text, text.Capacity);
+        var normalized = text.ToString().Replace("&", string.Empty).Trim();
+        return normalized == "确定" || normalized.Equals("OK", StringComparison.OrdinalIgnoreCase);
     }
 }

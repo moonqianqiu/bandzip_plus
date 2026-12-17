@@ -33,7 +33,7 @@ internal sealed class AppSettings
     public string ThemeMode { get; set; } = ThemeManager.System;
 
     /// <summary>日志文件大小上限（KB）；0 表示不自动清理。</summary>
-    public int LogMaxKB { get; set; } = 512;
+    public int LogMaxKB { get; set; } = SettingsLimits.DefaultLogMaxKB;
 
     /// <summary>日志级别：Debug / Info / Warn / Error。</summary>
     public string LogLevel { get; set; } = "Info";
@@ -57,11 +57,7 @@ internal sealed class SettingsStore
                 if (settings != null)
                 {
                     settings.CacheMinutes = Math.Clamp(settings.CacheMinutes, 0, SettingsLimits.MaxCacheMinutes);
-                    settings.LogMaxKB = settings.LogMaxKB < 0
-                        ? SettingsLimits.DefaultLogMaxKB
-                        : settings.LogMaxKB == 0
-                            ? 0
-                            : Math.Clamp(settings.LogMaxKB, SettingsLimits.MinLogMaxKB, SettingsLimits.MaxLogMaxKB);
+                    settings.LogMaxKB = NormalizeLogMaxKB(settings.LogMaxKB);
                     settings.LogLevel = Logger.ParseLevel(settings.LogLevel).ToString();
                     settings.ThemeMode = ThemeManager.Normalize(settings.ThemeMode);
                     return settings;
@@ -74,6 +70,21 @@ internal sealed class SettingsStore
         }
 
         return new AppSettings();
+    }
+
+    private static int NormalizeLogMaxKB(int value)
+    {
+        if (value < 0)
+        {
+            return SettingsLimits.DefaultLogMaxKB;
+        }
+
+        if (value == 0)
+        {
+            return 0;
+        }
+
+        return Math.Clamp(value, SettingsLimits.MinLogMaxKB, SettingsLimits.MaxLogMaxKB);
     }
 
     public void Save(AppSettings settings)

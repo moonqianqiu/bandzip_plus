@@ -1,4 +1,5 @@
 using System.Text;
+using BandizipPlus.Native;
 using Microsoft.Win32;
 
 namespace BandizipPlus.Services;
@@ -62,7 +63,7 @@ internal sealed class UnlockCoordinator : IDisposable
             if (settings.CacheMinutes > 0 && _cache.TryGet(out var cached) && cached != null)
             {
                 var cacheStatus = PassmanFormat.ValidateMasterPassword(cached, out _);
-                if (cacheStatus is PassmanCheckStatus.WrongPassword or PassmanCheckStatus.UnsupportedVersion)
+                if (IsRejectedByBandizip(cacheStatus))
                 {
                     _cache.Clear();
                     Logger.Warn($"Cached master password is no longer valid ({cacheStatus}); cache cleared");
@@ -112,7 +113,7 @@ internal sealed class UnlockCoordinator : IDisposable
                 Logger.Info("Windows Hello verification succeeded");
 
                 var status = PassmanFormat.ValidateMasterPassword(password, out _);
-                if (status is PassmanCheckStatus.WrongPassword or PassmanCheckStatus.UnsupportedVersion)
+                if (IsRejectedByBandizip(status))
                 {
                     Logger.Warn($"Saved master password is no longer valid ({status}); please re-enroll in settings");
                     return;
@@ -124,7 +125,7 @@ internal sealed class UnlockCoordinator : IDisposable
                 }
             }
 
-            if (!NativeMethods_IsWindow(dialogHwnd) || !BandizipDialog.IsMasterPasswordDialog(dialogHwnd))
+            if (!NativeMethods.IsWindow(dialogHwnd) || !BandizipDialog.IsMasterPasswordDialog(dialogHwnd))
             {
                 Logger.Warn("Dialog disappeared before filling");
                 return;
@@ -152,5 +153,6 @@ internal sealed class UnlockCoordinator : IDisposable
         _gate.Dispose();
     }
 
-    private static bool NativeMethods_IsWindow(IntPtr hwnd) => Native.NativeMethods.IsWindow(hwnd);
+    private static bool IsRejectedByBandizip(PassmanCheckStatus status) =>
+        status is PassmanCheckStatus.WrongPassword or PassmanCheckStatus.UnsupportedVersion;
 }

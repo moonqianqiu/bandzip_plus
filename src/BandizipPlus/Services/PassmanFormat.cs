@@ -96,7 +96,8 @@ internal static class PassmanFormat
         }
 
         var hex = raw.AsSpan(9);
-        if (hex.Length == 0 || hex.Length % 16 != 0)
+        // 每 16 个十六进制字符对应 8 字节密文分组
+        if (hex.Length < 16 || hex.Length % 16 != 0)
         {
             error = "密文字段长度不合法。";
             return false;
@@ -109,13 +110,6 @@ internal static class PassmanFormat
         catch (FormatException)
         {
             error = "密文字段不是有效的十六进制。";
-            return false;
-        }
-
-        if (cipherBytes.Length == 0 || cipherBytes.Length % 8 != 0)
-        {
-            error = "密文字段长度不合法。";
-            cipherBytes = Array.Empty<byte>();
             return false;
         }
 

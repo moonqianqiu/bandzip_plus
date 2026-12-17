@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Text;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Shapes;
 using BandizipPlus.Services;
@@ -87,24 +88,18 @@ public partial class MainWindow : Window
         }
     }
 
-    private void NavPassword_Checked(object sender, RoutedEventArgs e)
+    private void NavPassword_Checked(object sender, RoutedEventArgs e) => OnNavChecked(showPasswordPage: true);
+
+    private void NavSettings_Checked(object sender, RoutedEventArgs e) => OnNavChecked(showPasswordPage: false);
+
+    private void OnNavChecked(bool showPasswordPage)
     {
         if (PasswordPage == null || SettingsPage == null)
         {
             return;
         }
 
-        ShowPage(showPasswordPage: true);
-    }
-
-    private void NavSettings_Checked(object sender, RoutedEventArgs e)
-    {
-        if (PasswordPage == null || SettingsPage == null)
-        {
-            return;
-        }
-
-        ShowPage(showPasswordPage: false);
+        ShowPage(showPasswordPage);
     }
 
     private void ShowPage(bool showPasswordPage)
@@ -115,102 +110,75 @@ public partial class MainWindow : Window
         NavSettings.IsChecked = !showPasswordPage;
     }
 
-    private void SelectTheme(string? mode)
+    private void SelectTheme(string? mode) =>
+        SelectComboByTag(ThemeCombo, ThemeManager.Normalize(mode), fallbackIndex: 0);
+
+    private void SelectLogLevel(string? level) =>
+        SelectComboByTag(LogLevelCombo, Logger.ParseLevel(level).ToString(), fallbackIndex: 1);
+
+    private static void SelectComboByTag(ComboBox combo, string tag, int fallbackIndex)
     {
-        var normalized = ThemeManager.Normalize(mode);
-        foreach (var item in ThemeCombo.Items)
+        foreach (var item in combo.Items)
         {
             if (item is ComboBoxItem comboItem
-                && string.Equals(comboItem.Tag as string, normalized, StringComparison.Ordinal))
+                && string.Equals(comboItem.Tag as string, tag, StringComparison.Ordinal))
             {
-                ThemeCombo.SelectedItem = comboItem;
+                combo.SelectedItem = comboItem;
                 return;
             }
         }
 
-        ThemeCombo.SelectedIndex = 0;
-    }
-
-    private void SelectLogLevel(string? level)
-    {
-        var normalized = Logger.ParseLevel(level).ToString();
-        foreach (var item in LogLevelCombo.Items)
-        {
-            if (item is ComboBoxItem comboItem
-                && string.Equals(comboItem.Tag as string, normalized, StringComparison.Ordinal))
-            {
-                LogLevelCombo.SelectedItem = comboItem;
-                return;
-            }
-        }
-
-        LogLevelCombo.SelectedIndex = 1;
+        combo.SelectedIndex = fallbackIndex;
     }
 
     private void RefreshStatus()
     {
         if (HelloVault.IsAvailable(out var reason))
         {
-            SetDot(HelloDot, StatusKind.Success);
-            HelloStatusText.Text = "可用";
+            SetStatus(HelloDot, HelloStatusText, StatusKind.Success, "可用");
         }
         else
         {
-            SetDot(HelloDot, StatusKind.Critical);
             var shortReason = reason.Contains("尚未设置 Windows Hello", StringComparison.Ordinal)
                 ? "未设置 PIN / 指纹 / 人脸"
                 : reason.TrimEnd('。');
-            HelloStatusText.Text = "不可用（" + shortReason + "）";
+            SetStatus(HelloDot, HelloStatusText, StatusKind.Critical, "不可用（" + shortReason + "）");
         }
 
         if (_watcherRunning)
         {
-            SetDot(SideMonitorDot, StatusKind.Success);
-            SideMonitorText.Text = "后台监听中";
+            SetStatus(SideMonitorDot, SideMonitorText, StatusKind.Success, "后台监听中");
         }
         else
         {
-            SetDot(SideMonitorDot, StatusKind.Critical);
-            SideMonitorText.Text = "后台监听未启动";
+            SetStatus(SideMonitorDot, SideMonitorText, StatusKind.Critical, "后台监听未启动");
         }
 
         if (_secretStore.Load() != null)
         {
-            SetDot(SavedDot, StatusKind.Success);
-            SavedStatusText.Text = "已保存，受 Windows Hello 保护";
-            SetDot(SideSavedDot, StatusKind.Success);
-            SideSavedText.Text = "主密码已保存";
+            SetSavedStatus(StatusKind.Success, "已保存，受 Windows Hello 保护", "主密码已保存");
         }
         else if (_secretStore.Exists)
         {
-            SetDot(SavedDot, StatusKind.Critical);
-            SavedStatusText.Text = "已保存的文件损坏，请重新录入";
-            SetDot(SideSavedDot, StatusKind.Critical);
-            SideSavedText.Text = "主密码文件异常";
+            SetSavedStatus(StatusKind.Critical, "已保存的文件损坏，请重新录入", "主密码文件异常");
         }
         else
         {
-            SetDot(SavedDot, StatusKind.Caution);
-            SavedStatusText.Text = "未保存";
-            SetDot(SideSavedDot, StatusKind.Caution);
-            SideSavedText.Text = "主密码未保存";
+            SetSavedStatus(StatusKind.Caution, "未保存", "主密码未保存");
         }
 
         var raw = PassmanFormat.ReadRegistryData();
         if (string.IsNullOrEmpty(raw))
         {
-            SetDot(DataDot, StatusKind.Caution);
-            DataStatusText.Text = "未检测到数据，请先在 Bandizip 中设置";
+            SetStatus(DataDot, DataStatusText, StatusKind.Caution, "未检测到数据，请先在 Bandizip 中设置");
         }
         else if (PassmanFormat.TryParse(raw, out _, out _, out var error))
         {
-            SetDot(DataDot, StatusKind.Success);
-            DataStatusText.Text = "已识别（格式 v1）";
+            SetStatus(DataDot, DataStatusText, StatusKind.Success, "已识别（格式 v1）");
         }
         else
         {
-            SetDot(DataDot, StatusKind.Critical);
-            DataStatusText.Text = error;
+            SetStatus(DataDot, DataStatusText, StatusKind.Critical, error);
         }
 
         var autoStart = AutoStartManager.IsEnabled();
@@ -218,6 +186,20 @@ public partial class MainWindow : Window
         AutoStartStateText.Text = autoStart ? "当前：已开启" : "当前：未开启";
 
         DataDirText.Text = AppPaths.BaseDir;
+    }
+
+    private void SetStatus(Ellipse dot, TextBlock textBlock, StatusKind kind, string text)
+    {
+        SetDot(dot, kind);
+        textBlock.Text = text;
+    }
+
+    private void SetSavedStatus(StatusKind kind, string text, string sideText)
+    {
+        SetDot(SavedDot, kind);
+        SavedStatusText.Text = text;
+        SetDot(SideSavedDot, kind);
+        SideSavedText.Text = sideText;
     }
 
     private void SetDot(Ellipse dot, StatusKind kind)
@@ -240,19 +222,19 @@ public partial class MainWindow : Window
 
         if (string.IsNullOrEmpty(password))
         {
-            MessageBox.Show(this, "请输入 Bandizip 的主密码。", "BandizipPlus", MessageBoxButton.OK, MessageBoxImage.Information);
+            ShowInfo("请输入 Bandizip 的主密码。");
             return;
         }
 
         if (!string.Equals(password, confirm, StringComparison.Ordinal))
         {
-            MessageBox.Show(this, "两次输入的主密码不一致。", "BandizipPlus", MessageBoxButton.OK, MessageBoxImage.Warning);
+            ShowWarning("两次输入的主密码不一致。");
             return;
         }
 
         if (!HelloVault.IsAvailable(out var reason))
         {
-            MessageBox.Show(this, "Windows Hello 不可用：" + reason, "BandizipPlus", MessageBoxButton.OK, MessageBoxImage.Warning);
+            ShowWarning("Windows Hello 不可用：" + reason);
             return;
         }
 
@@ -260,20 +242,15 @@ public partial class MainWindow : Window
         switch (status)
         {
             case PassmanCheckStatus.NoData:
-                MessageBox.Show(
-                    this,
-                    "未找到 Bandizip 密码管理器数据，请先在 Bandizip 中设置主密码并保存至少一条密码。",
-                    "BandizipPlus",
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Warning);
+                ShowWarning("未找到 Bandizip 密码管理器数据，请先在 Bandizip 中设置主密码并保存至少一条密码。");
                 return;
 
             case PassmanCheckStatus.UnsupportedVersion:
-                MessageBox.Show(this, "无法识别 Bandizip 密码管理器数据格式：" + error, "BandizipPlus", MessageBoxButton.OK, MessageBoxImage.Warning);
+                ShowWarning("无法识别 Bandizip 密码管理器数据格式：" + error);
                 return;
 
             case PassmanCheckStatus.WrongPassword:
-                MessageBox.Show(this, "主密码校验不通过：与 Bandizip 保存的校验值不一致。", "BandizipPlus", MessageBoxButton.OK, MessageBoxImage.Warning);
+                ShowWarning("主密码校验不通过：与 Bandizip 保存的校验值不一致。");
                 return;
         }
 
@@ -296,12 +273,12 @@ public partial class MainWindow : Window
             PasswordBox1.Clear();
             PasswordBox2.Clear();
             RefreshStatus();
-            MessageBox.Show(this, "主密码已保存，并已用 Windows Hello 保护。", "BandizipPlus", MessageBoxButton.OK, MessageBoxImage.Information);
+            ShowInfo("主密码已保存，并已用 Windows Hello 保护。");
         }
         catch (Exception ex)
         {
             Logger.Error("Save master password failed: " + ex.Message);
-            MessageBox.Show(this, "保存失败：" + ex.Message, "BandizipPlus", MessageBoxButton.OK, MessageBoxImage.Error);
+            ShowError("保存失败：" + ex.Message);
         }
     }
 
@@ -310,10 +287,9 @@ public partial class MainWindow : Window
         var cipher = _secretStore.Load();
         if (cipher == null)
         {
-            var message = _secretStore.Exists
+            ShowInfo(_secretStore.Exists
                 ? "保存的主密码文件已损坏，请重新录入。"
-                : "还没有保存主密码。";
-            MessageBox.Show(this, message, "BandizipPlus", MessageBoxButton.OK, MessageBoxImage.Information);
+                : "还没有保存主密码。");
             return;
         }
 
@@ -331,45 +307,30 @@ public partial class MainWindow : Window
             switch (status)
             {
                 case PassmanCheckStatus.Ok:
-                    MessageBox.Show(this, "Windows Hello 验证成功，保存的主密码有效。", "BandizipPlus", MessageBoxButton.OK, MessageBoxImage.Information);
+                    ShowInfo("Windows Hello 验证成功，保存的主密码有效。");
                     break;
 
                 case PassmanCheckStatus.WrongPassword:
-                    MessageBox.Show(
-                        this,
-                        "Windows Hello 验证成功，但保存的主密码已与 Bandizip 当前主密码不匹配，请重新录入。",
-                        "BandizipPlus",
-                        MessageBoxButton.OK,
-                        MessageBoxImage.Warning);
+                    ShowWarning("Windows Hello 验证成功，但保存的主密码已与 Bandizip 当前主密码不匹配，请重新录入。");
                     break;
 
                 case PassmanCheckStatus.NoData:
-                    MessageBox.Show(
-                        this,
-                        "Windows Hello 验证成功，但未找到 Bandizip 密码管理器数据，无法校验保存的主密码。",
-                        "BandizipPlus",
-                        MessageBoxButton.OK,
-                        MessageBoxImage.Warning);
+                    ShowWarning("Windows Hello 验证成功，但未找到 Bandizip 密码管理器数据，无法校验保存的主密码。");
                     break;
 
                 case PassmanCheckStatus.UnsupportedVersion:
-                    MessageBox.Show(
-                        this,
-                        "Windows Hello 验证成功，但无法识别 Bandizip 密码管理器数据格式：" + error,
-                        "BandizipPlus",
-                        MessageBoxButton.OK,
-                        MessageBoxImage.Warning);
+                    ShowWarning("Windows Hello 验证成功，但无法识别 Bandizip 密码管理器数据格式：" + error);
                     break;
             }
         }
         catch (HelloUserCancelledException)
         {
-            MessageBox.Show(this, "已取消 Windows Hello 验证。", "BandizipPlus", MessageBoxButton.OK, MessageBoxImage.Information);
+            ShowInfo("已取消 Windows Hello 验证。");
         }
         catch (Exception ex)
         {
             Logger.Error("Test unlock failed: " + ex.Message);
-            MessageBox.Show(this, "解锁失败：" + ex.Message, "BandizipPlus", MessageBoxButton.OK, MessageBoxImage.Error);
+            ShowError("解锁失败：" + ex.Message);
         }
         finally
         {
@@ -402,12 +363,12 @@ public partial class MainWindow : Window
             _cache.Clear();
             Logger.Info("Saved master password deleted");
             RefreshStatus();
-            MessageBox.Show(this, "已删除已保存的主密码。", "BandizipPlus", MessageBoxButton.OK, MessageBoxImage.Information);
+            ShowInfo("已删除已保存的主密码。");
         }
         catch (Exception ex)
         {
             Logger.Error("Delete secret failed: " + ex.Message);
-            MessageBox.Show(this, "删除失败：" + ex.Message, "BandizipPlus", MessageBoxButton.OK, MessageBoxImage.Error);
+            ShowError("删除失败：" + ex.Message);
         }
     }
 
@@ -429,9 +390,9 @@ public partial class MainWindow : Window
 
     private void LogLimitBox_LostFocus(object sender, RoutedEventArgs e) => CommitLogLimitBox();
 
-    private void NumberBox_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    private void NumberBox_KeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key != System.Windows.Input.Key.Enter)
+        if (e.Key != Key.Enter)
         {
             return;
         }
@@ -512,7 +473,7 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             Logger.Error("Set auto start failed: " + ex.Message);
-            MessageBox.Show(this, "设置开机自启失败：" + ex.Message, "BandizipPlus", MessageBoxButton.OK, MessageBoxImage.Error);
+            ShowError("设置开机自启失败：" + ex.Message);
             RefreshStatus();
         }
     }
@@ -548,6 +509,15 @@ public partial class MainWindow : Window
             Logger.Error("Open data folder failed: " + ex.Message);
         }
     }
+
+    private void ShowInfo(string message) =>
+        MessageBox.Show(this, message, "BandizipPlus", MessageBoxButton.OK, MessageBoxImage.Information);
+
+    private void ShowWarning(string message) =>
+        MessageBox.Show(this, message, "BandizipPlus", MessageBoxButton.OK, MessageBoxImage.Warning);
+
+    private void ShowError(string message) =>
+        MessageBox.Show(this, message, "BandizipPlus", MessageBoxButton.OK, MessageBoxImage.Error);
 
     private void ExitButton_Click(object sender, RoutedEventArgs e)
     {

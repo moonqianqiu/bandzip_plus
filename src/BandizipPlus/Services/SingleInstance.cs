@@ -32,33 +32,35 @@ internal sealed class SingleInstance : IDisposable
 
     private void StartPipeServer()
     {
-        Task.Run(async () =>
-        {
-            while (true)
-            {
-                try
-                {
-                    using var server = new NamedPipeServerStream(
-                        PipeName,
-                        PipeDirection.In,
-                        1,
-                        PipeTransmissionMode.Byte,
-                        PipeOptions.Asynchronous);
+        _ = Task.Run(RunPipeServerAsync);
+    }
 
-                    await server.WaitForConnectionAsync().ConfigureAwait(false);
-                    using var reader = new StreamReader(server);
-                    var line = await reader.ReadLineAsync().ConfigureAwait(false);
-                    if (string.Equals(line, "show", StringComparison.OrdinalIgnoreCase))
-                    {
-                        ShowSettingsRequested?.Invoke();
-                    }
-                }
-                catch
+    private async Task RunPipeServerAsync()
+    {
+        while (true)
+        {
+            try
+            {
+                using var server = new NamedPipeServerStream(
+                    PipeName,
+                    PipeDirection.In,
+                    1,
+                    PipeTransmissionMode.Byte,
+                    PipeOptions.Asynchronous);
+
+                await server.WaitForConnectionAsync().ConfigureAwait(false);
+                using var reader = new StreamReader(server);
+                var line = await reader.ReadLineAsync().ConfigureAwait(false);
+                if (string.Equals(line, "show", StringComparison.OrdinalIgnoreCase))
                 {
-                    await Task.Delay(300).ConfigureAwait(false);
+                    ShowSettingsRequested?.Invoke();
                 }
             }
-        });
+            catch
+            {
+                await Task.Delay(300).ConfigureAwait(false);
+            }
+        }
     }
 
     private static void SendShowCommand()

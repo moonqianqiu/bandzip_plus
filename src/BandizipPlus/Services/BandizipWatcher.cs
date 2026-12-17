@@ -9,6 +9,9 @@ namespace BandizipPlus.Services;
 /// </summary>
 internal sealed class BandizipWatcher : IDisposable
 {
+    private const int MaxDialogCheckAttempts = 15;
+    private const int DialogCheckDelayMs = 80;
+
     private readonly UnlockCoordinator _coordinator;
     private readonly NativeMethods.WinEventProc _callback;
     private readonly HashSet<IntPtr> _seen = new();
@@ -87,7 +90,7 @@ internal sealed class BandizipWatcher : IDisposable
         }
 
         // 窗口事件到达时子控件可能还没建好，只针对这个窗口做短延迟复查（~1.2 秒上限）
-        for (var i = 0; i < 15; i++)
+        for (var i = 0; i < MaxDialogCheckAttempts; i++)
         {
             if (!NativeMethods.IsWindow(hwnd))
             {
@@ -111,7 +114,7 @@ internal sealed class BandizipWatcher : IDisposable
                 break;
             }
 
-            await Task.Delay(80);
+            await Task.Delay(DialogCheckDelayMs);
         }
 
         // 顺手清理已销毁窗口的记录

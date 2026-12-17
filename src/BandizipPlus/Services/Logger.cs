@@ -13,7 +13,7 @@ internal enum LogLevel
 internal static class Logger
 {
     private static readonly object Gate = new();
-    private static int _maxBytes = 512 * 1024;
+    private static int _maxBytes = SettingsLimits.DefaultLogMaxKB * 1024;
     private static LogLevel _minLevel = LogLevel.Info;
 
     public static LogLevel ParseLevel(string? value)
@@ -31,7 +31,9 @@ internal static class Logger
     {
         lock (Gate)
         {
-            _maxBytes = maxKb <= 0 ? 0 : Math.Clamp(maxKb, 64, 10240) * 1024;
+            _maxBytes = maxKb <= 0
+                ? 0
+                : Math.Clamp(maxKb, SettingsLimits.MinLogMaxKB, SettingsLimits.MaxLogMaxKB) * 1024;
         }
     }
 
@@ -108,28 +110,11 @@ internal static class Logger
 
             stream.Seek(-keepBytes, SeekOrigin.End);
             var buffer = new byte[keepBytes];
-            var read = 0;
-            while (read < buffer.Length)
-            {
-                var n = stream.Read(buffer, read, buffer.Length - read);
-                if (n <= 0)
-                {
-                    break;
-                }
+            var read = stream.ReadAtLeast(buffer, buffer.Length, throwOnEndOfStream: false);
 
-                read += n;
-            }
-
-            var start = 0;
-            for (var i = 0; i < read; i++)
-            {
-                if (buffer[i] == (byte)'\n')
-                {
-                    start = i + 1;
-                    break;
-                }
-            }
-
+            // 丢掉可能被截断的首行，从下一个换行之后开始保留
+            var newlineIndex = Array.IndexOf(buffer, (byte)'\n', 0, read);
+            var start = newlineIndex + 1;
             tail = start < read ? Encoding.UTF8.GetString(buffer, start, read - start) : string.Empty;
         }
 
